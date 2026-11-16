@@ -29,12 +29,33 @@ a **fully local simulation** and show the paper's client-side defense stopping i
 ## Who owns what
 | Folder | Owner | Status |
 | --- | --- | --- |
-| `fabric/` + `resolver/` | M1 | core DONE; `RealFabric` (timing) = M1's task |
-| `client/` (cache, stub) | M2 | stubs — implement + un-skip `test_cache_TEMPLATE.py` |
-| `attacker/` (malware, attacker) | M3 | stubs |
-| `defense/` (detector, mitigator) | M4 | stubs |
-| `harness/` (config, runner, charts) | M5 | config DONE; runner skeleton |
-
+| `fabric/` + `resolver/` | M1 (Maria) | core DONE; `RealFabric` (timing) = M1's task |
+| `client/` (cache, stub) | M2 (Natalie) | stubs — implement + un-skip `test_cache_TEMPLATE.py` |
+| `attacker/` (malware, attacker) | M3 (Anika) | stubs |
+| `defense/` (detector, mitigator) | M4 (Izzi) | stubs |
+| `harness/` (config, runner, charts) | M5 (Allen) | config DONE; runner skeleton |
+dns_demo/
+  fabric/        # M1: Fabric, port table, DnsMessage
+    message.py       # the DnsMessage dataclass (frozen day 1)
+    fabric.py        # send/recv, RTT delay, bandwidth
+  resolver/      # M1: mock resolver + DoS counter
+    resolver.py
+  client/        # M2: victim
+    cache.py         # DnsCache (TTL)
+    stub.py          # resolve(): port+TXID, Windows 5-retry
+  attacker/      # M3
+    malware.py       # reserve ports, trigger, signal
+    attacker.py      # spoofed replies, TXID brute force
+  defense/       # M4
+    detector.py      # wrong-TXID + port-reservation signatures
+    mitigator.py     # kill / verify / don't-cache
+  harness/       # M5
+    config.py        # the scenario knobs
+    runner.py        # runs a scenario, logs result
+    charts.py        # matplotlib plots
+  tests/         # one test file per module
+run.py           # one command: python run.py --attack --defense
+README.md        # scope + legal note + how to run
 ## Run
 ```
 pip install pytest matplotlib
