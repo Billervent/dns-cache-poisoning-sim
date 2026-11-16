@@ -1,0 +1,44 @@
+# DNS Cache Poisoning — Local Simulation & Defense Demo
+
+Academic demo (5 members, 2-day build) based on Alharbi et al., *Collaborative
+Client-Side DNS Cache Poisoning Attack* (IEEE 2018). We reproduce the attack in
+a **fully local simulation** and show the paper's client-side defense stopping it.
+
+## Legal & safety scope — read first
+- **Loopback / in-memory only.** No real network, no real spoofing. "Spoofed"
+  source IPs are just fields on a `DnsMessage` object.
+- **Our own cache model**, not the real Windows DNS cache. We never touch
+  `dnsapi.dll` or the OS resolver.
+- **Documentation IPs** (RFC 5737: 203.0.113.x, 198.51.100.x) and `.example`
+  names (RFC 2606) only. No real bank, no real resolver.
+- No DoS against anything real. Do not point this at real infrastructure.
+- Scope for 2 days: **Windows profile, no NAT.** NAT and Mac/Linux are cut.
+
+## How to work separately (the whole point)
+1. **Freeze the contract first.** `dns_demo/fabric/message.py` (`DnsMessage`)
+   and the four Fabric methods in `fabric.py` are frozen Day 1, hour 1. Nobody
+   changes a field name without telling the group.
+2. **Build against `FakeFabric`, not each other.** It's done and tested. Every
+   module takes a Fabric in `__init__`, binds to a port, and only passes
+   `DnsMessage` objects. No module imports another teammate's module.
+3. **Copy the worked example.** `resolver/resolver.py` + `tests/test_resolver.py`
+   show the exact pattern. Make your own module + test pass against FakeFabric.
+4. **Day 2 = plug in.** `harness/runner.py` is the only place everything meets.
+   If the contract held, it just connects.
+
+## Who owns what
+| Folder | Owner | Status |
+| --- | --- | --- |
+| `fabric/` + `resolver/` | M1 | core DONE; `RealFabric` (timing) = M1's task |
+| `client/` (cache, stub) | M2 | stubs — implement + un-skip `test_cache_TEMPLATE.py` |
+| `attacker/` (malware, attacker) | M3 | stubs |
+| `defense/` (detector, mitigator) | M4 | stubs |
+| `harness/` (config, runner, charts) | M5 | config DONE; runner skeleton |
+
+## Run
+```
+pip install pytest matplotlib
+pytest -q            # test_fabric + test_resolver pass today
+python run.py        # full attack once modules are done -> CACHE POISONED
+python run.py --defense                               -> ATTACK BLOCKED
+```
