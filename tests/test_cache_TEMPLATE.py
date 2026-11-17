@@ -3,7 +3,6 @@ your module's contract. Same pattern for M3 (attack) and M4 (defense):
 copy test_resolver.py's shape, test ONLY your module against FakeFabric.
 """
 import pytest
-pytest.skip("M2: implement DnsCache, then delete this skip", allow_module_level=True)
 
 from dns_demo.client.cache import DnsCache
 
