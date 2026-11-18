@@ -94,9 +94,9 @@ class RealFabric(BaseFabric):
                 return True
             return False
 
-    def _send(self, msg):
+    def send(self, msg):
         for obs in self._observers: obs(msg)
-        if msg.is_resoibse and msg.src_port == 53:
+        if msg.is_response and msg.src_port == 53:
             self._deliver_after(self.rtt, msg)
         else:
             if self._take_token():
