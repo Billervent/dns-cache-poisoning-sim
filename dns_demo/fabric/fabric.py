@@ -1,18 +1,5 @@
-"""The Fabric is the fake network. It is the SEAM between all modules.
-
-Two classes:
-  - FakeFabric  -> DONE. Synchronous, in-memory. Everyone tests against this
-                   on Day 1 so modules work in isolation before integration.
-  - RealFabric  -> M1's Day-1/2 job. Same methods, but adds RTT delay and a
-                   bandwidth limit (token bucket) so the TXID race is real.
-
-THE FABRIC API (the four things every module is allowed to use):
-  send(msg)              -> put a DnsMessage on the wire
-  bind(port, handler)    -> "I want to receive messages sent to this port"
-                            (this replaces the earlier recv() sketch)
-  reserve_port(port) / free_port(port)   -> the port-reservation primitive
-  observe(callback)      -> the Detector sniffs ALL traffic here
-"""
+import threading, time
+from .message import DnsMessage
 from typing import Callable, Dict, List, Set
 from .message import DnsMessage
 
@@ -64,12 +51,53 @@ class FakeFabric(BaseFabric):
 
 
 class RealFabric(BaseFabric):
-    """TODO (M1): same API as FakeFabric, but:
-      - send() applies an RTT delay to the resolver's reply
-      - send() is rate-limited by attacker_pps (token bucket)
-      - runs on a background thread / event loop so the race is real
-    Start by copying FakeFabric, then add timing. Keep the method signatures
-    identical so nobody else has to change a line.
-    """
-    def __init__(self, rtt_ms: int, attacker_pps: int):
-        raise NotImplementedError("M1 builds this on top of FakeFabric")
+    def __init__(self, rtt_ms=49, attacker_pps=10000):
+        self._handlers = {} # port (who receives there)
+        self._observers = [] # detector callbacks
+        self._reserved = set() # reserved ports
+        self.rtt = rtt_ms / 1000 # ms -> seconds
+        self.pps = attacker_pps
+        self._tokens = attacker_pps
+        self._last = time.monotonic()
+        self._lock = threading.Lock()
+
+    def bind(self, port, handler): self._handlers[port] = handler
+    def observe(self, cb): self._observers.append(cb)
+    def reserve_port(self, port):
+        if port in self._reserved: return False
+        self._reserved.add(port); return True
+    def free_port(self, port): self._reserved.discard(port)
+
+    # 49152-65536 corresponds to the range for the ephemeral port reservation range (on Windows)
+    def free_ports(self): return [p for p in range(49152, 65536) if p not in self._reserved]
+
+    # delayed for authentic reply
+    #instant delivery for the attacker packet
+    def _deliver_after(self, delay, msg):
+
+        def go():
+            # h is the handler listening on the destination port of the message
+            h = self._handlers.get(msg.dst_port)
+            if h: h(msg)
+
+        # lets the delayed real reply and instant attacker flood happen at the same time
+        # time.sleep() would cause everything to freeze -- no race
+        threading.Timer(delay, go).start()
+
+    def _take_token(self):
+        with self._lock:
+            now = time.monotonic()
+            self._tokens = min(self.pps, self._tokens + (now - self._last) * self.pps)
+            self._last = now
+            if self._tokens >= 1:
+                self._tokens -= 1
+                return True
+            return False
+
+    def _send(self, msg):
+        for obs in self._observers: obs(msg)
+        if msg.is_resoibse and msg.src_port == 53:
+            self._deliver_after(self.rtt, msg)
+        else:
+            if self._take_token():
+                self._deliver_after(0, msg)
