@@ -25,14 +25,13 @@ class Detector:
         self.port_reserved_ratio = port_reserved_ratio  # amount of ports reserved that will be considered as suspisious
         self.total_ports = total_ports  # the size of the part must match the Fabric's!!!
 
-        # --- Internal state ---
-        self._fabric = None            # saved in subscribe(), used to read the port table
-        self._lock = threading.Lock()  # attacker/resolver/client run on different threads (at the same time but independently)
-        self._pending = {}             # (client_ip, client_port) -> (txid, qname) who is waiting (the client) and what they are waiting for
-        self._wrong_times = []         # timestamps of recent wrong-TXID replies 
-        self._wrong_count = 0          # how many are currently inside the window 
-        self._tripped = False          # True once an attack has been detected
-        self.reason = None             # readable response
+        self._fabric = None            
+        self._lock = threading.Lock()  
+        self._pending = {}             
+        self._wrong_times = []         
+        self._wrong_count = 0         
+        self._tripped = False          
+        self.reason = None           
 
     def subscribe(self, fabric: BaseFabric) -> None:
       # "hooking" the detector into the network
@@ -53,14 +52,14 @@ class Detector:
                 return  # nothing more to analyze for a query
 
             # Branch 2: a RESPONSE
-            # a response is sent TO the client, so the client's address is in dst_*.
+            # a response is sent TO the client, client's address is in dst
             key = (msg.dst_ip, msg.dst_port)
             pending = self._pending.get(key)
             if pending is None:
-                return  # nobody is waiting for this reply, so ignore it
+                return  
             txid, qname = pending  # what the client is actually expecting
 
-            # Case A: TXID and domain match -> a valid reply (real or lucky guess)
+            # Case A: TXID and domain match, a valid reply (real or lucky guess)
             if msg.txid == txid and msg.qname == qname:
                 del self._pending[key]  # query finished, stop tracking it
                 return
@@ -72,7 +71,7 @@ class Detector:
                                  if now - t <= self.window_s]
             self._wrong_count = len(self._wrong_times)
 
-            # enough wrong replies in a short time -> declare an attack
+            # enough wrong replies in a short time, declare an attack
             if self._wrong_count >= self.wrong_txid_threshold:
                 self._trip(f"wrong-TXID flood: {self._wrong_count} bad "
                            f"replies in {self.window_s}s for {qname}")
@@ -81,14 +80,14 @@ class Detector:
         # asking the fabric how many ports are reserved, if it is 90% or more, trip the alarm
         # has the malware reserved almost all of the ports
         if self._tripped or self._fabric is None:
-            return  # already tripped, or not subscribed yet
+            return
 
         reserved = getattr(self._fabric, "reserved_ports", None) # ask for port table
         if reserved is None:
             return 
       
         n = len(reserved() if callable(reserved) else reserved)
-        # Trip when reserved ports reach 90% of the whole port space
+        # trip when reserved ports reach 90% of the whole port space
         if n >= self.port_reserved_ratio * self.total_ports:
             self._trip(f"port-reservation signature: {n}/{self.total_ports} "
                        f"ports reserved")
