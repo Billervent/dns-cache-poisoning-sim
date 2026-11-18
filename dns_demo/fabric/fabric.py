@@ -16,7 +16,6 @@ class BaseFabric:
 
 
 class FakeFabric(BaseFabric):
-    """Good enough to unit-test every module. No threads, no delay."""
 
     def __init__(self, port_range=range(49152, 65536)):
         self._handlers: Dict[int, Handler] = {}
@@ -84,6 +83,7 @@ class RealFabric(BaseFabric):
         # time.sleep() would cause everything to freeze -- no race
         threading.Timer(delay, go).start()
 
+    # caps the bandwidth - stops the attacker from sending unlimited guesses
     def _take_token(self):
         with self._lock:
             now = time.monotonic()
@@ -92,12 +92,17 @@ class RealFabric(BaseFabric):
             if self._tokens >= 1:
                 self._tokens -= 1
                 return True
+            #packed dropping
             return False
 
+    # delays the authentic response
+    # alowing the attacker's packe to be delivered immediately in the _deliver_after method
     def send(self, msg):
         for obs in self._observers: obs(msg)
         if msg.is_response and msg.src_port == 53:
+            # The delay on the authentic packet is equal to the RTT
             self._deliver_after(self.rtt, msg)
         else:
+            # No delay on the attacker's packet
             if self._take_token():
                 self._deliver_after(0, msg)
