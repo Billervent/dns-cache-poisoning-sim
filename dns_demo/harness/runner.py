@@ -7,7 +7,7 @@ only place everything meets — and it should "just connect".
 Keep this skeleton; fill the TODOs once modules are implemented.
 """
 from .config import Config
-from ..fabric.fabric import FakeFabric            # swap to RealFabric for timing
+from ..fabric.fabric import FakeFabric, RealFabric  # swap to RealFabric for timing
 from ..resolver.resolver import MockResolver
 from ..client.cache import DnsCache
 from ..client.stub import ClientStub
@@ -19,7 +19,7 @@ from ..attacker.attacker import ATTACKER_IP
 
 
 def run(cfg: Config) -> dict:
-    fabric = FakeFabric()
+    fabric = RealFabric(rtt_ms =cfg.rtt_ms, attacker_pps=cfg.attacker_pps)
     MockResolver(fabric)
     cache = DnsCache()
     client = ClientStub(fabric, cache, source_port=cfg.source_port)
