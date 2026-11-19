@@ -16,8 +16,10 @@ class Detector:
     def __init__(self, wrong_txid_threshold: int = 10,
                  window_s: float = 5.0,
                  port_reserved_ratio: float = 0.9,
-                 total_ports: int = 65535):
-                 # 90% of all 65535 are reserved, the detector will conside it as suspicious
+                 total_ports: int = None):
+                 # 90% of all ports reserved -> suspicious.
+                 # total_ports=None means "measure it": subscribe() snapshots the fabric's
+                 # free-port count, so the size always matches the Fabric's port range.
 
         self.wrong_txid_threshold = wrong_txid_threshold  # wrong-TXID replies 
         self.window_s = window_s  #only wrong replies from the last N seconds count
@@ -37,7 +39,10 @@ class Detector:
       # "hooking" the detector into the network
       # stores the fabric reference, and registers _on_traffic as an observer (the fabric will push every packet to the detector)
         self._fabric = fabric              # keep it so we can check the port table later
-        fabric.observe(self._on_traffic)   # Fabric will now call _on_traffic for every message
+        if self.total_ports is None:
+
+            self.total_ports = len(fabric.free_ports())
+        fabric.observe(self._on_traffic)   # fabric will call _on_traffic for every message
 
     def _on_traffic(self, msg) -> None:
         # called by the Fabric for EVERY message, decides if it looks like an attack
@@ -45,13 +50,13 @@ class Detector:
 
           # seperates each packet as a query or as a response
 
-            # Branch 1: a QUERY from a client 
+            # a QUERY from a client 
             if not msg.is_response:
                 self._pending[(msg.src_ip, msg.src_port)] = (msg.txid, msg.qname)  # remembers what this client is waiting for 
                 self._check_port_reservation() # check for port reservation 
                 return  # nothing more to analyze for a query
 
-            # Branch 2: a RESPONSE
+            # a RESPONSE
             # a response is sent TO the client, client's address is in dst
             key = (msg.dst_ip, msg.dst_port)
             pending = self._pending.get(key)
@@ -82,11 +87,11 @@ class Detector:
         if self._tripped or self._fabric is None:
             return
 
-        reserved = getattr(self._fabric, "reserved_ports", None) # ask for port table
-        if reserved is None:
-            return 
-      
-        n = len(reserved() if callable(reserved) else reserved)
+        if not self.total_ports:
+            return
+
+        # free_ports() is part of the frozen Fabric API, so use it to count reservations
+        n = self.total_ports - len(self._fabric.free_ports())
         # trip when reserved ports reach 90% of the whole port space
         if n >= self.port_reserved_ratio * self.total_ports:
             self._trip(f"port-reservation signature: {n}/{self.total_ports} "
