@@ -54,6 +54,12 @@ when the detector has tripped, the mitigator tells the wrapper to withhold the
 write, so the forged answer never reaches the cache ("don't cache until
 verified"). With no mitigator it is a transparent pass-through.
 
+`dns_demo/harness/charts.py` sweeps the harness over the TXID space and plots
+how many victim lookups the poison takes (the brute-force cost), saving a PNG.
+It averages several runs per point. matplotlib is imported lazily, so the sweep
+and the printed table work without it; only the PNG needs matplotlib installed.
+Run it with `python -m dns_demo.harness.charts`.
+
 New config knobs (`dns_demo/harness/config.py`):
 
 - `txid_space` (default 256) - the TXID guessing space for a demo run. The real

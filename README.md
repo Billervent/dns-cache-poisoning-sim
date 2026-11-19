@@ -47,3 +47,7 @@ python run.py --defense  # defense on          -> ATTACK BLOCKED
 ```
 Useful flags: `--rtt`, `--pps`, `--txid-space` (256 = snappy scaled brute force,
 65536 = full 16-bit; see `simulate.py` for the honest full cost).
+
+Charts (optional, needs `matplotlib`): `python -m dns_demo.harness.charts`
+sweeps the TXID space and plots the brute-force cost (victim lookups to poison)
+to `poison_cost.png`. The printed table works even without matplotlib.
