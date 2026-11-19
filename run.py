@@ -3,8 +3,8 @@
     python run.py                # attack, no defense  -> CACHE POISONED
     python run.py --defense      # defense on          -> ATTACK BLOCKED
 
-(Works fully once all modules are implemented. Day 1 it will raise
-NotImplementedError from the first unfinished module — that's expected.)
+Flags: --rtt, --pps, --txid-space. For the brute-force cost chart see
+`python -m dns_demo.harness.charts`.
 """
 import argparse
 from dns_demo.harness.config import Config
