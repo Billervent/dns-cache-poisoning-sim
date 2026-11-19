@@ -151,10 +151,16 @@ def run(cfg: Config) -> dict:
     print()
     if poisoned:
         print("CACHE POISONED")
-    elif accepted == ATTACKER_IP and cfg.defense_on:
+    elif accepted == ATTACKER_IP:
+        # The forgery won the race but is not in the cache -- only the defense
+        # does that (without defense, an accepted forgery would be cached).
         print("ATTACK BLOCKED  (forgery accepted in the race, but withheld from cache)")
+    elif accepted is None:
+        # The attack simply ran out of lookups; it was NOT blocked.
+        print(f"INCONCLUSIVE  (no guess landed within {cfg.max_attempts} lookups; "
+              f"raise --max-attempts or lower --txid-space)")
     else:
-        print("ATTACK BLOCKED")
+        print("ATTACK FAILED  (the legitimate reply won the race)")
 
     return {
         "poisoned": poisoned,
