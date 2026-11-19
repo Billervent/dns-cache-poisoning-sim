@@ -17,14 +17,15 @@ CLIENT_IP = "203.0.113.77"
 
 
 class ClientStub:
-    def __init__(self, fabric: BaseFabric, cache: DnsCache, resolver_ip="203.0.113.53", 
-                 source_port=49152, max_wrong=5, max_rounds=5):
-        self.fabric = fabric                                                                    #fake network                       
+    def __init__(self, fabric: BaseFabric, cache: DnsCache, resolver_ip="203.0.113.53",
+                 source_port=49152, max_wrong=5, max_rounds=5, txid_space=65536):
+        self.fabric = fabric                                                                    #fake network
         self.cache = cache                                                                      #DNS cache
         self.resolver_ip = resolver_ip                                                          #fake DNS server ip
         self.source_port = source_port                                                          #client port
         self.max_wrong = max_wrong                                                              #wrong response limit
-        self.max_rounds = max_rounds                                                            #max number of request rounds                                                      
+        self.max_rounds = max_rounds                                                            #max number of request rounds
+        self.txid_space = txid_space            #size of the TXID space the client draws from (16-bit=65536; shrink only for a scaled demo)
 
         self.pending_txid = None                                                                #expected transacction id  
         self.pending_qname = None                                                               #domain being requested
@@ -73,7 +74,7 @@ class ClientStub:
             round_number += 1
 
             with self._lock:
-                txid = random.randint(0, 65535)                                                 #generate random txid
+                txid = random.randint(0, self.txid_space - 1)                                   #generate random txid (0..txid_space-1; default full 16-bit)
                 self.pending_txid = txid                                                        #store expected txid
                 self.pending_qname = qname                                                      #store requested domain
 

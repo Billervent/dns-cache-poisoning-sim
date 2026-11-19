@@ -29,16 +29,21 @@ a **fully local simulation** and show the paper's client-side defense stopping i
 ## Who owns what
 | Folder | Owner | Status |
 | --- | --- | --- |
-| `fabric/` + `resolver/` | M1 (Maria) | core DONE; `RealFabric` (timing) = M1's task |
-| `client/` (cache, stub) | M2 (Natalie) | stubs — implement + un-skip `test_cache_TEMPLATE.py` |
-| `attacker/` (malware, attacker) | M3 (Anika) | stubs |
-| `defense/` (detector, mitigator) | M4 (Izzi) | stubs |
-| `harness/` (config, runner, charts) | M5 (Allen) | config DONE; runner skeleton |
+| `fabric/` + `resolver/` | M1 (Maria) | done — `FakeFabric`, `RealFabric` (timing), resolver |
+| `client/` (cache, stub) | M2 (Natalie) | done — cache + stub with 5-retry window |
+| `attacker/` (malware, attacker) | M3 (Anika) | done — off-path flood, port reservation, NAT cases |
+| `defense/` (detector, mitigator) | M4 (Izzi) | done — flood + port-reservation signatures, withhold-cache |
+| `harness/` (config, runner) | M5 (Allen) | done — full attack/defense runner |
+
+On this branch all modules are merged and wired together. See
+[`INTEGRATION.md`](INTEGRATION.md) for what was merged and the changes that were
+needed to make the pieces run together.
 
 ## Run
 ```
-pip install pytest matplotlib
-pytest -q            # test_fabric + test_resolver pass today
-python run.py        # full attack once modules are done -> CACHE POISONED
-python run.py --defense                               -> ATTACK BLOCKED
+pytest -q                # 47 tests pass (pytest optional; see INTEGRATION.md)
+python run.py            # attack, no defense  -> CACHE POISONED
+python run.py --defense  # defense on          -> ATTACK BLOCKED
 ```
+Useful flags: `--rtt`, `--pps`, `--txid-space` (256 = snappy scaled brute force,
+65536 = full 16-bit; see `simulate.py` for the honest full cost).
