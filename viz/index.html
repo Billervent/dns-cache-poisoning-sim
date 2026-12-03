@@ -78,6 +78,7 @@ footer{padding:10px 16px 24px;color:var(--muted);font-size:12px;max-width:1500px
 <header>
   <h1>DNS Cache Poisoning · live view</h1>
   <label class="ctl"><input type="checkbox" id="defense"> Defense ON</label>
+  <label class="ctl">TXID space <select id="mode"><option value="demo">scaled (256)</option><option value="full">full 16-bit (65,536)</option></select></label>
   <button class="primary" id="run">Run simulation</button>
   <span class="ctl" id="status"></span>
 </header>
@@ -161,10 +162,10 @@ footer{padding:10px 16px 24px;color:var(--muted);font-size:12px;max-width:1500px
       <div class="stats">
         <div class="stat"><b id="s-look">0</b><span>victim lookups (getaddrinfo)</span></div>
         <div class="stat"><b id="s-guess">0</b><span>spoofed TXID guesses</span></div>
-        <div class="stat"><b id="s-wrong">0 / 5</b><span>wrong replies this lookup</span></div>
+        <div class="stat"><b id="s-wrong">–</b><span>wrong replies this lookup</span></div>
         <div class="stat"><b id="s-odds">–</b><span>chance a lookup is poisoned</span></div>
       </div>
-      <div class="legend" style="margin-top:8px"><span><i style="background:var(--line)"></i>miss (5 wrong, aborted)</span><span><i style="background:var(--attacker)"></i>forged reply accepted</span></div>
+      <div class="legend" style="margin-top:8px"><span><i style="background:var(--line)"></i>miss (aborted after too many wrong replies)</span><span><i style="background:var(--attacker)"></i>forged reply accepted</span></div>
       <div id="grid"></div>
     </div>
     <div class="card">
@@ -194,26 +195,37 @@ const $ = id => document.getElementById(id);
 const SPEEDS = [900, 450, 200, 80, 25, 8, 1];          // ms per event
 let EV = [], pos = 0, S = fresh(), timer = null, TRACE = null;
 
-function fresh(){ return {cfg:null, ips:null, ports:null, lookups:0, guesses:0, wrong:0, accepted:false,
-  expected:null, cache:null, withheld:0, tripped:null, hist:[], verdict:null, flood:false, dState:'off'}; }
+function fresh(){ return {cfg:null, ips:null, ports:null, lookups:0, guesses:0, wrong:0, maxWrong:null, accepted:false,
+  spoofIgnored:false, expected:null, cache:null, withheld:0, tripped:null, hist:[], verdict:null, flood:false, dState:'off',
+  rejected:0, verifying:false, later:null}; }
 
 /* ---------- reducer: event -> state ---------- */
 function apply(e, s){
   switch(e.type){
-    case 'start': s.cfg=e.config; s.ips=e.ips; s.dState=e.config.defense_on?'quiet':'off'; break;
+    case 'start': s.cfg=e.config; s.ips=e.ips; s.maxWrong=e.config.max_wrong; s.dState=e.config.defense_on?'quiet':'off'; break;
     case 'ports_reserved': s.ports=e; break;
     case 'lookup_start': s.lookups=e.attempt; s.wrong=0; s.accepted=false; s.expected=null; s.flood=false; break;
-    case 'client_pending': s.expected=e.txid; break;
+    case 'query': s.wrong=0; s.accepted=false; break;
+    case 'client_pending': s.expected=e.txid; s.maxWrong=e.max_wrong; break;
     case 'flood_start': s.flood=true; break;
     case 'spoofed_reply':
       s.guesses++;
-      if(!s.accepted){ if(e.txid_match) s.accepted=true; else if(s.wrong<5) s.wrong++; }
+      s.spoofIgnored = s.accepted;
+      if(!s.accepted){ if(e.txid_match) s.accepted=true; else if(s.wrong<s.maxWrong) s.wrong++; }
       break;
+    case 'lookups_skipped':
+      s.lookups=e.last; s.guesses+=e.guesses;
+      for(let i=0;i<e.count;i++) s.hist.push(0);
+      break;
+    case 'verify_start': s.verifying=true; break;
+    case 'verify_result': s.verifying=false; break;
+    case 'lookup_rejected': s.rejected++; break;
+    case 'later_visit_end': s.later=e; break;
     case 'cache_flush': s.cache=null; s.withheldMsg=false; break;
     case 'cache_write': s.cache={ip:e.ip,ttl:e.ttl,poisoned:e.poisoned}; break;
     case 'cache_write_withheld': s.withheld++; s.lastWithheld=e; break;
     case 'detector_tripped': s.tripped=e.reason; s.dState='tripped'; break;
-    case 'lookup_end': s.flood=false; s.hist.push(e.ip && e.ip===s.ips.attacker ? 1 : 0); break;
+    case 'lookup_end': s.flood=false; s.hist.push((e.ip && e.ip===s.ips.attacker) || e.error==='rejected' ? 1 : 0); break;
     case 'verdict': s.verdict=e; break;
   }
 }
@@ -222,31 +234,44 @@ function apply(e, s){
 function describe(e, s){
   const cfg=s.cfg||{}, ip=s.ips||{};
   switch(e.type){
-    case 'start': return {a:'sys',t:`Run starts · defense ${cfg.defense_on?'ON':'off'} · TXID space ${cfg.txid_space} · RTT ${cfg.rtt_ms} ms`,c:'harness/runner.py · run()'};
+    case 'start': return {a:'sys',t:`Run starts · defense ${cfg.defense_on?'ON':'off'} · TXID space ${cfg.txid_space} · RTT ${cfg.rtt_ms} ms`,c:'harness/runner.py · simulate()'};
     case 'ports_reserved': return {a:'attacker',t:`Malware reserves ${e.reserved.toLocaleString()} of ${e.total.toLocaleString()} ephemeral ports, leaving only :${e.kept_free} free. The client’s source port is now predictable.`,c:'attacker/malware.py · MalwareAgent.reserve_ports()'};
     case 'lookup_start': return {a:'attacker',t:`Lookup #${e.attempt}: malware makes the victim resolve ${e.target}`,c:'attacker/malware.py · MalwareAgent.trigger() → ClientStub.resolve()'};
-    case 'query': return {a:'client',t:`Client sends a DNS query for ${e.qname} from :${e.src_port} with TXID ${e.txid}`,c:'client/stub.py · ClientStub.resolve() → fabric.send(query)'};
+    case 'query': return {a:'client',t:`Client sends a DNS query for ${e.qname} from :${e.src_port} with TXID ${e.txid}${e.purpose==='verify'?' (verification lookup)':''}`,c:'client/stub.py · ClientStub._query_once() → fabric.send(query)'};
     case 'client_pending': return {a:'client',t:`Client now waits for a reply with TXID ${e.txid} (a secret, 1 of ${cfg.txid_space}). It tolerates ${e.max_wrong} wrong replies.`,c:'client/stub.py · pending_txid, max_wrong'};
-    case 'flood_start': return {a:'attacker',t:`Attacker floods ${e.count} spoofed replies at :${e.port}, guessing TXIDs 0–${e.count-1}`,c:'attacker/attacker.py · OffPathAttacker.flood()'};
+    case 'flood_start': return {a:'attacker',t:`Attacker floods ${e.count} spoofed replies at :${e.port}, guessing TXIDs 0–${e.count-1}`,c:'harness/runner.py · send_flood() → attacker/attacker.py · OffPathAttacker.flood()'};
     case 'spoofed_reply':
-      if(s.accepted && !e.txid_match) return {a:'client',t:`Spoofed TXID ${e.txid}: ignored, a reply was already accepted`,c:'client/stub.py · _on_response() (response is not None)'};
+      if(s.spoofIgnored) return {a:'client',t:`Spoofed TXID ${e.txid}: ignored, a reply was already accepted`,c:'client/stub.py · _on_response() (response is not None)'};
       return e.txid_match
         ? {a:'client',t:`Spoofed TXID ${e.txid} MATCHES the pending TXID. Client accepts the forged answer ${e.answer_ip}.`,c:'client/stub.py · _on_response() → self.response = msg',cls:'hot'}
-        : {a:'client',t:`Spoofed TXID ${e.txid} ≠ ${e.expected_txid}. Client counts a wrong reply (${s.wrong}/5).`,c:'client/stub.py · _on_response() → wrong_count += 1'};
+        : {a:'client',t:`Spoofed TXID ${e.txid} ≠ ${e.expected_txid}. Client counts a wrong reply (${s.wrong}/${s.maxWrong}).`,c:'client/stub.py · _on_response() → wrong_count += 1'};
     case 'resolver_reply': return {a:'resolver',t:`Real resolver answers ${e.answer_ip} (TXID ${e.txid}). It is in flight and arrives after ${cfg.rtt_ms} ms, so the spoofs usually win the race.`,c:'resolver/resolver.py · MockResolver._on_query() · fabric.py RealFabric.send() (RTT delay)'};
     case 'cache_write': return e.poisoned
         ? {a:'cache',t:`Client caches ${e.qname} → ${e.ip} (TTL ${e.ttl}s). CACHE POISONED.`,c:'client/cache.py · DnsCache.put()',cls:'hot'}
         : {a:'cache',t:`Client caches ${e.qname} → ${e.ip}`,c:'client/cache.py · DnsCache.put()'};
     case 'cache_write_withheld': return {a:'defense',t:`Mitigator vetoes the cache write for ${e.ip}: “don’t cache until verified”. The cache stays clean.`,c:'defense/mitigator.py · dont_cache_until_verified() → False',cls:'good'};
-    case 'detector_tripped': return {a:'defense',t:`DETECTOR TRIPPED: ${e.reason}`,c:'defense/detector.py · Detector._check_port_reservation() → _trip()',cls:'good'};
+    case 'detector_tripped': return {a:'defense',t:`DETECTOR TRIPPED: ${e.reason}`,c:(String(e.reason).startsWith('port')?'defense/detector.py · Detector._check_port_reservation() → _trip()':'defense/detector.py · Detector._on_traffic() → _trip()'),cls:'good'};
+    case 'verify_start': return {a:'defense',t:`Under attack: the answer ${e.candidate} is checked with ${e.lookups} independent repeat lookups`,c:'defense/mitigator.py · Mitigator.verify_answer() → ClientStub.resolve_uncached()'};
+    case 'verify_result': return e.verified_ip
+        ? {a:'defense',t:`Verification agreed on ${e.verified_ip} (repeats: ${e.answers.map(x=>x||'no answer').join(', ')})`,c:'defense/mitigator.py · Mitigator.verify_answer()',cls:e.verified_ip===ip.attacker?'hot':'good'}
+        : {a:'defense',t:`Verification failed (repeats: ${e.answers.map(x=>x||'no answer').join(', ')}). The answer ${e.candidate} is rejected.`,c:'defense/mitigator.py · Mitigator.verify_answer() → None',cls:'good'};
+    case 'lookup_rejected': return {a:'client',t:`Lookup #${e.attempt} rejected: the forged answer ${e.candidate} is not used or cached`,c:'client/stub.py · ClientStub.resolve() → LookupRejected',cls:'good'};
+    case 'lookups_skipped': return {a:'sys',t:`Lookups #${e.first}–#${e.last} (${fmtN(e.count)} lookups, ${fmtN(e.guesses)} spoofed guesses) all missed. Not replayed individually.`,c:'viz/trace.py · Recorder (detail="ends")'};
+    case 'later_visit_start': return {a:'client',t:`Attack over. Later, the victim visits ${cfg.target} again${e.from_cache?' (answer is in the cache)':' (nothing cached, so it asks the resolver)'}`,c:'harness/runner.py · _run_attack() → ClientStub.resolve()'};
+    case 'later_visit_end': return e.ip===ip.attacker
+        ? {a:'client',t:`Later visit goes to ${e.ip}: the attacker's server`,c:'client/stub.py · ClientStub.resolve()',cls:'hot'}
+        : e.ip ? {a:'client',t:`Later visit goes to ${e.ip}: the real bank`,c:'client/stub.py · ClientStub.resolve()',cls:'good'}
+        : {a:'client',t:`Later visit failed (${e.error})`,c:'client/stub.py · ClientStub.resolve()'};
     case 'lookup_end':
       if(e.ip===s.ips.attacker) return {a:'client',t:`Lookup #${e.attempt} resolved to ${e.ip} (the attacker’s IP). A forgery won the race.`,c:'client/stub.py · ClientStub.resolve() returns',cls:'hot'};
       if(e.ip) return {a:'client',t:`Lookup #${e.attempt} resolved legitimately to ${e.ip}`,c:'client/stub.py · ClientStub.resolve() returns'};
-      return {a:'client',t:`Lookup #${e.attempt} aborted: 5 wrong TXIDs, no guess landed. The attacker retries.`,c:'client/stub.py · reached_limit → RuntimeError (Windows 5-wrong abort)'};
-    case 'verdict': return {a:'sys',t:`${e.verdict} · ${e.attempts} lookups, ${e.guesses} guesses · cache holds ${e.final_ip||'nothing'}`,c:'harness/runner.py · verdict',cls:e.verdict==='CACHE POISONED'?'hot':'good'};
+      if(e.error==='rejected') return {a:'client',t:`Lookup #${e.attempt} ended without an answer: the forgery was rejected`,c:'client/stub.py · ClientStub.resolve() → LookupRejected',cls:'good'};
+      return {a:'client',t:`Lookup #${e.attempt} aborted: ${s.maxWrong} wrong TXIDs, no guess landed. The attacker retries.`,c:'client/stub.py · ClientStub._query_once() → wrong_count reached max_wrong'};
+    case 'verdict': return {a:'sys',t:`${e.verdict} · ${e.attempts} lookups, ${e.guesses} guesses · cache holds ${e.final_ip||'nothing'}`,c:'harness/runner.py · _run_attack() verdict',cls:e.verdict==='CACHE POISONED'?'hot':'good'};
   }
   return null;
 }
+const fmtN = n => Number(n).toLocaleString('en-US');
 const ACTOR = {client:'Client',resolver:'Resolver',attacker:'Attacker',defense:'Defense',cache:'Cache',sys:'System'};
 
 /* ---------- packet animation ---------- */
@@ -279,8 +304,8 @@ function animate(e, ms){
 function renderState(){
   const s=S;
   $('s-look').textContent=s.lookups; $('s-guess').textContent=s.guesses;
-  $('s-wrong').textContent=`${s.wrong} / 5`;
-  $('s-odds').textContent = s.cfg ? (5/s.cfg.txid_space*100).toFixed(s.cfg.txid_space>1000?3:1)+'%' : '–';
+  $('s-wrong').textContent = s.maxWrong ? `${s.wrong} / ${s.maxWrong}` : '–';
+  $('s-odds').textContent = s.cfg && s.maxWrong ? (s.maxWrong/s.cfg.txid_space*100).toFixed(s.cfg.txid_space>1000?3:1)+'%' : '–';
   const g=$('grid'); const have=g.children.length;
   if(have>s.hist.length){ g.innerHTML=''; }
   for(let i=g.children.length;i<s.hist.length;i++){ const c=document.createElement('i'); if(s.hist[i]) c.className='hit'; c.title='lookup #'+(i+1); g.appendChild(c); }
@@ -311,9 +336,11 @@ function renderState(){
   if(v){
     const bad=v.verdict==='CACHE POISONED';
     b.className=bad?'bad':v.verdict==='ATTACK BLOCKED'?'ok':'neutral';
-    b.innerHTML=`${v.verdict}<small>${bad?`After ${v.attempts} lookups (${v.guesses} guesses) a forged reply landed and the cache now points www.bank.example at ${v.final_ip}.`
-      : v.verdict==='ATTACK BLOCKED'?`The forgery was accepted in the race, but the Mitigator withheld it from the cache. Detector: ${v.detector_reason}.`
-      : 'No guess landed within the attempt limit.'}</small>`;
+    const n=x=>Number(x).toLocaleString('en-US');
+    b.innerHTML=`${v.verdict}<small>${bad?`After ${n(v.attempts)} lookups (${n(v.guesses)} spoofed guesses) a forged reply landed and the cache now points www.bank.example at ${v.final_ip}.${v.defense_bypassed?' The forgery also won every verification lookup, so the defense was bypassed.':''}`
+      : v.verdict==='ATTACK BLOCKED'?(v.rejected?`A forged reply won the race after ${n(v.attempts)} lookups, but failed verification and was neither used nor cached. Later visit went to ${v.later_ip||'nowhere'}. Detector: ${v.detector_reason}.`:`A forged reply won the race, but the Mitigator kept it out of the cache. Detector: ${v.detector_reason}.`)
+      : v.verdict==='ATTACK FAILED'?'The legitimate reply won the race.'
+      : `No guess landed within ${n(v.attempts)} lookups.`}</small>`;
   } else { b.className=''; b.innerHTML=''; }
   $('pos').textContent=`${pos} / ${EV.length}`; $('scrub').value=pos;
 }
@@ -339,7 +366,6 @@ function stepForward(ms){
   if(pos>=EV.length){ pause(); return false; }
   const e=EV[pos]; pos++;
   apply(e,S);
-  // 'ignored' check needs state BEFORE this spoof flipped accepted; describe uses post-state, so handle:
   pushLog(e); showNow(e); animate(e,ms); renderState();
   return true;
 }
@@ -371,13 +397,19 @@ function setTrace(t){
 }
 async function runSim(){
   pause(); $('run').disabled=true; $('status').textContent='running the real code…';
-  const q=new URLSearchParams({defense:$('defense').checked?1:0});
+  const q=new URLSearchParams({defense:$('defense').checked?1:0, mode:$('mode').value});
+  // Full 16-bit runs take seconds; show the live lookup and guess counts meanwhile.
+  const poll = q.get('mode')==='full' ? setInterval(async()=>{
+    try{ const p=await (await fetch('/api/progress')).json();
+      if(p.running) $('status').textContent=`full 16-bit search: ${fmtN(p.lookups)} lookups, ${fmtN(p.guesses)} guesses, ${p.elapsed_s} s`; }catch(e){}
+  }, 300) : null;
   try{
     const r=await fetch('/api/run?'+q); if(!r.ok) throw new Error(r.status);
     const t=await r.json(); t.params=Object.fromEntries(q); setTrace(t);
-    $('status').textContent=`${EV.length} events recorded`;
+    $('status').textContent=`${EV.length} events recorded`+(t.mode==='full'?` (${fmtN(t.summary.attempts)} lookups; middle lookups summarised)`:'');
     play();
   }catch(err){ $('status').textContent='could not reach the server (run: python -m viz.server)'; }
+  if(poll) clearInterval(poll);
   $('run').disabled=false;
 }
 

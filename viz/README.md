@@ -1,11 +1,19 @@
 # Visualizer
 
-Drop this `viz/` folder into the repo root (next to `run.py` and `dns_demo/`), on the
-AllenIntegration branch. No extra packages needed (Python standard library only).
+Replays a recorded run of the real simulation in the browser. Standard library
+only, works offline. Run from the repo root (next to `run.py`):
 
     python -m viz.server        # then open http://localhost:8000
 
-- `trace.py`  runs the real simulation and records every event (it mirrors
-  `harness/runner.py`; it does not modify any teammate's module)
-- `server.py` serves the page and `/api/run`
-- `index.html` the replay UI (play/pause, step, scrub, speed)
+On the page: tick "Defense ON" or not, pick the TXID space (scaled 256, or the
+full 16-bit 65,536), and press "Run simulation". Full runs show a live lookup
+counter while they run, then replay the first and final lookups; the lookups in
+between are summarised in one log line.
+
+- `trace.py`  calls `dns_demo.harness.runner.simulate()` and records every event
+  it emits, so the page shows exactly what `python run.py` does
+- `server.py` serves the page, `/api/run` (`mode=demo|full`, `defense=0|1`) and
+  `/api/progress`
+- `index.html` the replay UI (play/pause, step, next lookup, scrub, speed, event log)
+
+Set `PORT` to use a port other than 8000.

@@ -316,3 +316,47 @@ def test_retry_after_five_wrong_responses():
     assert result == "203.0.113.10"
     assert len(queries) == 2
     assert queries[0].txid != queries[1].txid
+
+
+def _resolver_answering(fabric, ip="203.0.113.10"):
+    fabric.bind(53, lambda q: fabric.send(q.reply(ip, 30)))
+
+
+def test_resolve_uncached_does_not_touch_the_cache():
+    from dns_demo.client.stub import ClientStub
+    fabric = FakeFabric()
+    cache = DnsCache()
+    cache.put("www.bank.example", "198.51.100.66", 30)
+    _resolver_answering(fabric)
+    client = ClientStub(fabric, cache)
+
+    assert client.resolve_uncached("www.bank.example") == "203.0.113.10"
+    assert cache.get("www.bank.example") == "198.51.100.66"
+
+
+def test_resolve_uncached_returns_none_on_timeout():
+    client = ClientStub(FakeFabric(), DnsCache())
+    assert client.resolve_uncached("www.bank.example") is None
+
+
+def test_verifier_rejection_raises_and_caches_nothing():
+    from dns_demo.client.stub import LookupRejected
+    fabric = FakeFabric()
+    cache = DnsCache()
+    _resolver_answering(fabric)
+    client = ClientStub(fabric, cache, verifier=lambda qname, ip: None)
+
+    with pytest.raises(LookupRejected) as info:
+        client.resolve("www.bank.example")
+    assert info.value.candidate_ip == "203.0.113.10"
+    assert cache.get("www.bank.example") is None
+
+
+def test_verifier_can_substitute_the_verified_answer():
+    fabric = FakeFabric()
+    cache = DnsCache()
+    _resolver_answering(fabric)
+    client = ClientStub(fabric, cache, verifier=lambda qname, ip: "203.0.113.99")
+
+    assert client.resolve("www.bank.example") == "203.0.113.99"
+    assert cache.get("www.bank.example") == "203.0.113.99"

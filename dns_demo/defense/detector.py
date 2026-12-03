@@ -3,6 +3,7 @@ two signatures, a burst of wrong-TXID replies and mass port reservation.
 """
 import threading
 import time
+from collections import deque
 
 from ..fabric.fabric import BaseFabric
 
@@ -21,7 +22,7 @@ class Detector:
         self._fabric = None
         self._lock = threading.Lock()
         self._pending = {}             # (client ip, port) -> (txid, qname) awaited
-        self._wrong_times = []
+        self._wrong_times = deque()    # timestamps of wrong replies, oldest first
         self._wrong_count = 0
         self._tripped = False
         self.reason = None
@@ -53,8 +54,8 @@ class Detector:
             # A wrong TXID aimed at a client that is waiting: one brute-force guess.
             now = time.monotonic()
             self._wrong_times.append(now)
-            self._wrong_times = [t for t in self._wrong_times
-                                 if now - t <= self.window_s]
+            while now - self._wrong_times[0] > self.window_s:
+                self._wrong_times.popleft()
             self._wrong_count = len(self._wrong_times)
             if self._wrong_count >= self.wrong_txid_threshold:
                 self._trip(f"wrong-TXID flood: {self._wrong_count} bad "

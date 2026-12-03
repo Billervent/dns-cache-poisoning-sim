@@ -1,8 +1,13 @@
 # DNS Cache Poisoning — Local Simulation & Defense Demo
 
 Academic demo (5 members, 2-day build) based on Alharbi et al., *Collaborative
-Client-Side DNS Cache Poisoning Attack* (IEEE 2018). We reproduce the attack in
-a **fully local simulation** and show the paper's client-side defense stopping it.
+Client-Side DNS Cache Poisoning Attack* (IEEE INFOCOM 2019). We reproduce the
+attack in a **fully local simulation** and show a client-side defense stopping it.
+
+The defense is our own design, not the paper's: a detector flags the
+port-reservation signature (one program holding almost every ephemeral port) or
+a burst of wrong-TXID replies, and a mitigator then verifies answers with
+independent repeat lookups and caches nothing unverified.
 
 ## Legal & safety scope — read first
 - **Loopback / in-memory only.** No real network, no real spoofing. "Spoofed"
@@ -12,7 +17,7 @@ a **fully local simulation** and show the paper's client-side defense stopping i
 - **Documentation IPs** (RFC 5737: 203.0.113.x, 198.51.100.x) and `.example`
   names (RFC 2606) only. No real bank, no real resolver.
 - No DoS against anything real. Do not point this at real infrastructure.
-- Scope for 2 days: **Windows profile, no NAT.** NAT and Mac/Linux are cut.
+- Scope for 2 days: **Windows profile, no NAT.** NAT and Mac/Linux are out of scope.
 
 ## How to work separately (the whole point)
 1. **Freeze the contract first.** `dns_demo/fabric/message.py` (`DnsMessage`)
@@ -31,9 +36,10 @@ a **fully local simulation** and show the paper's client-side defense stopping i
 | --- | --- | --- |
 | `fabric/` + `resolver/` | M1 (Maria) | done — `FakeFabric`, `RealFabric` (timing), resolver |
 | `client/` (cache, stub) | M2 (Natalie) | done — cache + stub with 5-retry window |
-| `attacker/` (malware, attacker) | M3 (Anika) | done — off-path flood, port reservation, NAT cases |
-| `defense/` (detector, mitigator) | M4 (Izzi) | done — flood + port-reservation signatures, withhold-cache |
-| `harness/` (config, runner) | M5 (Allen) | done — full attack/defense runner |
+| `attacker/` (malware, attacker) | M3 (Anika) | done — off-path flood, port reservation |
+| `defense/` (detector, mitigator) | M4 (Izzi) | done — flood + port-reservation signatures, verify-before-cache |
+| `harness/` (config, runner, charts) | M5 (Allen) | done — full attack/defense runner |
+| `viz/` (visualizer) | Isabelle | done — browser replay of a recorded run |
 
 On this branch all modules are merged and wired together. See
 [`INTEGRATION.md`](INTEGRATION.md) for what was merged and the changes that were
@@ -41,12 +47,24 @@ needed to make the pieces run together.
 
 ## Run
 ```
-pytest -q                # 47 tests pass (pytest optional; see INTEGRATION.md)
-python run.py            # attack, no defense  -> CACHE POISONED
-python run.py --defense  # defense on          -> ATTACK BLOCKED
+pip install pytest matplotlib    # matplotlib only for the chart
+pytest -q                        # 55 tests pass
+python run.py                    # attack, no defense  -> CACHE POISONED
+python run.py --defense          # defense on          -> ATTACK BLOCKED
+python run.py --full             # real 16-bit TXID space (65,536 values)
+python -m viz.server             # browser demo at http://localhost:8000
 ```
-Useful flags: `--rtt`, `--pps`, `--txid-space` (256 = snappy scaled brute force,
-65536 = full 16-bit; see `simulate.py` for the honest full cost).
+Useful flags: `--rtt`, `--pps`, `--txid-space` (default 256, a scaled-down
+space so a run lands in about 50 lookups), `--max-attempts`. `--full` uses
+65,536 values and needs about 13,000 lookups on average; it takes a few
+seconds. All times printed are simulated, not real-world network times.
+
+What a run does: the malware holds every ephemeral port but one, so the
+client's source port is known; for each victim lookup the attacker sends 5
+spoofed replies (the client aborts after 5 wrong ones); the malware keeps
+triggering lookups until a TXID guess matches. After the attack the victim
+looks the name up again, which shows what the cache holds. With the defense on,
+the forged answer fails verification and the real answer is cached instead.
 
 Charts (optional, needs `matplotlib`): `python -m dns_demo.harness.charts`
 sweeps the TXID space and plots the brute-force cost (victim lookups to poison)
