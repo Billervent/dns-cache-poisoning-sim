@@ -1,11 +1,7 @@
-"""WORKED EXAMPLE (M1). This is the pattern every other module copies:
-  1. take a Fabric in __init__
-  2. bind to your port
-  3. react to DnsMessage objects, send DnsMessage objects back
-  4. never import another teammate's module
+"""The legitimate recursive resolver the victim queries.
 
-The Mock Resolver answers .example queries with the "legit" IP after
-(in RealFabric) an RTT delay.
+It answers www.bank.example with the real IP; under RealFabric that answer
+arrives one RTT later, which is the window the spoofed replies race into.
 """
 from ..fabric.message import DnsMessage
 from ..fabric.fabric import BaseFabric
@@ -24,7 +20,7 @@ class MockResolver:
 
     def _on_query(self, msg: DnsMessage) -> None:
         if msg.is_response:
-            return                      # resolver only answers queries
+            return
         answer = self.zone.get(msg.qname)
         if answer is None:
             return

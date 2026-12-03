@@ -1,25 +1,30 @@
-"""M5 OWNS THIS. The scenario knobs the runner sweeps."""
-from dataclasses import dataclass
+"""Scenario parameters for one attack run."""
+from dataclasses import dataclass, replace
+
+FULL_TXID_SPACE = 65536
 
 
 @dataclass
 class Config:
-    os_profile: str = "windows"   # windows (unix = out of scope for 2 days)
-    rtt_ms: int = 20
+    os_profile: str = "windows"   # only the Windows profile is modelled
+    rtt_ms: int = 20              # client <-> resolver round trip
     attacker_pps: int = 10000     # spoofed packets per second
     ttl_s: int = 30
     defense_on: bool = False
     target: str = "www.bank.example"
-    source_port: int = 49152
-    # TXID guessing space for a demo run. The real field is 16-bit (65536); we
-    # scale it down so the on-stage brute force resolves in a few hundred
-    # guesses instead of tens of thousands. The client and the attacker both
-    # read this, so they stay in step. simulate.py reproduces the honest
-    # full-16-bit cost separately.
+    source_port: int = 49152      # the one port the malware leaves free
+    # TXID guessing space. The real field is 16-bit (65536); the demo scales it
+    # down so a run lands in a few hundred guesses. Client and attacker both use it.
     txid_space: int = 256
-    # Safety cap on how many victim lookups (getaddrinfo retries) the attack
-    # will drive before giving up. Windows aborts each lookup after 5 wrong
-    # replies, so the attacker only lands ~5 guesses per lookup and the victim
-    # must retry many times (paper, Sec. V-C). With txid_space=256 the poison
-    # lands in ~50 lookups on average; this cap is just a backstop.
+    # Backstop on victim lookups. The client aborts after 5 wrong replies, so
+    # the attacker lands ~5 guesses per lookup: about txid_space/5 lookups on average.
     max_attempts: int = 5000
+
+
+def full_txid(cfg: Config) -> Config:
+    """The same scenario over the real 16-bit TXID space.
+
+    About 13,100 lookups are needed on average; 100,000 leaves roughly a
+    1-in-2,000 chance that no guess lands.
+    """
+    return replace(cfg, txid_space=FULL_TXID_SPACE, max_attempts=100000)

@@ -1,17 +1,5 @@
-"""Tests for RealFabric's timing model.
-
-RealFabric must reproduce the attack's key asymmetry: the genuine resolver
-reply pays a round-trip (RTT) delay, while the off-path attacker's spoofed
-flood -- injected from outside any delivery -- arrives immediately, even though
-it also claims to come from the resolver's port 53. The fabric tells them apart
-by *where the reply is produced* (inside a query delivery = the resolver), not
-by inspecting the packet (which would be impossible -- that's the whole point
-of a spoofing attack).
-
-NOTE (integration change, M5): the original RealFabric delayed ANY reply whose
-src_port was 53. Because the attacker spoofs src_port 53 too, that delayed the
-flood just like the real reply and the race could never be won. These tests
-encode the corrected model.
+"""Tests for RealFabric timing: the real reply pays the RTT, the spoofed flood
+(identical by content) arrives at once but is rate-limited.
 """
 import time
 from dns_demo.fabric.message import DnsMessage
@@ -27,7 +15,7 @@ def _query(txid=1):
 
 
 def _spoofed_reply(txid=7):
-    # Looks exactly like a resolver reply (src port 53) -- the off-path forgery.
+    # Same addresses and port as a real resolver reply.
     return DnsMessage("203.0.113.53", "203.0.113.77", RESOLVER_PORT, CLIENT_PORT,
                       txid, "a.example", is_response=True,
                       answer_ip="198.51.100.66", ttl=86400)
@@ -46,8 +34,8 @@ def test_resolver_reply_is_delayed_by_rtt():
     fab.bind(RESOLVER_PORT, resolver)
     fab.bind(CLIENT_PORT, got.append)
 
-    fab.send(_query())        # query delivered now; the resolver's reply is deferred
-    assert got == []          # not here yet -- still "in flight"
+    fab.send(_query())
+    assert got == []          # reply still in flight
     time.sleep(0.1)
     assert len(got) == 1 and got[0].answer_ip == "203.0.113.10"
 
@@ -60,7 +48,7 @@ def test_offpath_flood_is_immediate():
     fab.bind(CLIENT_PORT, got.append)
 
     fab.send(_spoofed_reply())
-    assert len(got) == 1      # already delivered, no wait
+    assert len(got) == 1
 
 
 def test_attacker_flood_is_rate_limited():
@@ -72,7 +60,7 @@ def test_attacker_flood_is_rate_limited():
     for _ in range(500):
         fab.send(_spoofed_reply())
 
-    # ~100 tokens to start and almost no time elapsed -> far fewer than 500 pass
+    # ~100 tokens at start and almost no refill time
     assert len(got) <= 120
 
 

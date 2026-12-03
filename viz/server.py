@@ -1,10 +1,10 @@
-"""Tiny dependency-free server for the frontend.
+"""Local web server for the demo page (standard library only, works offline).
 
     python -m viz.server            # then open http://localhost:8000
 
-GET /                -> the page
-GET /api/run?...     -> runs the real simulation, returns the event list (JSON)
-    defense=0|1  txid_space=256  rtt=20  pps=10000  seed=<int, optional>
+GET /             the page
+GET /api/run      runs the simulation and returns its recorded events as JSON
+                  params: defense=0|1 txid_space=256 rtt=20 pps=10000 seed=<int>
 """
 import json
 import os
@@ -17,7 +17,7 @@ from dns_demo.harness.config import Config   # noqa: E402
 from viz.trace import run_traced              # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RUN_LOCK = __import__("threading").Lock()     # the sim uses global random state
+RUN_LOCK = __import__("threading").Lock()     # one run at a time: the sim seeds global random
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -25,6 +25,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 

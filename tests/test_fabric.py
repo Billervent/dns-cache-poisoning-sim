@@ -1,6 +1,4 @@
-"""PASSES TODAY. Proves the shared core (DnsMessage + FakeFabric) works, so
-every teammate has a trusted base to build on. Run: pytest -q
-"""
+"""Tests for the shared core: DnsMessage and FakeFabric."""
 from dns_demo.fabric.message import DnsMessage
 from dns_demo.fabric.fabric import FakeFabric
 
@@ -27,7 +25,7 @@ def test_observer_sees_all_traffic():
 
 
 def test_port_reservation_leaves_one_free():
-    fab = FakeFabric(port_range=range(49152, 49155))  # tiny range for the test
+    fab = FakeFabric(port_range=range(49152, 49155))
     for p in (49152, 49154):
         assert fab.reserve_port(p)
     assert fab.free_ports() == [49153]

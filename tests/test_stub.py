@@ -6,11 +6,9 @@ import pytest
 
 
 def test_dns_lookup():
-    # Create the fake network and cache
     fabric = FakeFabric()
     cache = DnsCache()
 
-    # Create a fake DNS server
     def fake_resolver(query):
         response = DnsMessage(
             src_ip="203.0.113.53",
@@ -23,23 +21,13 @@ def test_dns_lookup():
             answer_ip="203.0.113.10",
             ttl=30
         )
-
-        # Send the response to the client
         fabric.send(response)
 
-    # Connect the fake server to port 53
     fabric.bind(53, fake_resolver)
-
-    # Create the DNS client
     client = ClientStub(fabric, cache)
-
-    # Resolve a domain
     ip = client.resolve("www.bank.example")
 
-    # Check the result
     assert ip == "203.0.113.10"
-
-    # Check that the IP was saved in the cache
     assert cache.get("www.bank.example") == "203.0.113.10"
 
 def test_real_fabric_lookup():
@@ -283,7 +271,7 @@ def test_retry_sends_second_query():
 
     fabric.bind(53, fake_resolver)
 
-    # First request times out, so this currently raises TimeoutError
+    # A timeout raises instead of retrying; only wrong-TXID aborts start a new round.
     with pytest.raises(TimeoutError):
         client.resolve("www.bank.example")
 

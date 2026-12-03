@@ -1,6 +1,4 @@
-"""PASSES TODAY. The worked example: resolver answers a query with the legit
-IP. Copy this test's shape for your own module.
-"""
+"""Tests for MockResolver: it answers a known name with the legitimate IP."""
 from dns_demo.fabric.message import DnsMessage
 from dns_demo.fabric.fabric import FakeFabric
 from dns_demo.resolver.resolver import MockResolver, LEGIT_IP

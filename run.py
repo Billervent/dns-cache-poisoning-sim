@@ -1,10 +1,7 @@
-"""One command to run the demo.
+"""Run one attack scenario from the command line.
 
     python run.py                # attack, no defense  -> CACHE POISONED
     python run.py --defense      # defense on          -> ATTACK BLOCKED
-
-Flags: --rtt, --pps, --txid-space. For the brute-force cost chart see
-`python -m dns_demo.harness.charts`.
 """
 import argparse
 from dns_demo.harness.config import Config
@@ -16,10 +13,9 @@ if __name__ == "__main__":
     ap.add_argument("--rtt", type=int, default=20)
     ap.add_argument("--pps", type=int, default=10000)
     ap.add_argument("--txid-space", type=int, default=256,
-                    help="TXID guessing space (256 = snappy scaled brute force; "
-                         "larger = harder. Full 16-bit (65536) needs a much "
-                         "bigger --max-attempts to land; see simulate.py for the "
-                         "honest full cost)")
+                    help="TXID guessing space (default 256, scaled for a quick "
+                         "demo; the real field is 65536, which needs "
+                         "--max-attempts of roughly 40000+ to land reliably)")
     ap.add_argument("--max-attempts", type=int, default=5000,
                     help="max victim lookups before giving up (default 5000; "
                          "enough for txid-space up to ~1000)")

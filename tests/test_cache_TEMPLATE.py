@@ -1,9 +1,4 @@
-"""TEMPLATE for M2. Remove the skip once DnsCache is implemented — these are
-your module's contract. Same pattern for M3 (attack) and M4 (defense):
-copy test_resolver.py's shape, test ONLY your module against FakeFabric.
-"""
-import pytest
-
+"""Tests for DnsCache: storage, TTL expiry and flush."""
 from dns_demo.client.cache import DnsCache
 
 

@@ -1,13 +1,7 @@
-"""M5: result charts for the DNS cache-poisoning demo.
+"""Brute-force cost chart: victim lookups needed to poison vs TXID space.
 
-Sweeps the harness over a parameter and plots how expensive the attack is.
-The default chart shows how many victim lookups the poison takes as the TXID
-guessing space grows -- i.e. the brute-force cost scaling. Because the attacker
-only lands ~max_wrong guesses per lookup (Windows aborts after that many wrong
-replies), the cost grows roughly linearly with the TXID space.
-
-matplotlib is only needed to draw the PNG; the sweep and the printed table work
-without it.
+The attacker lands at most max_wrong guesses per lookup, so the cost grows
+roughly linearly with the TXID space. matplotlib is only needed for the PNG.
 
     python -m dns_demo.harness.charts
     python -m dns_demo.harness.charts --repeats 25 --out poison_cost.png
@@ -65,7 +59,7 @@ def plot(rows, out_path, defense=False):
     not installed, so a sweep is still useful without it."""
     try:
         import matplotlib
-        matplotlib.use("Agg")                 # no display needed; write a file
+        matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except Exception:
         print("\n[charts] matplotlib is not installed, so no PNG was drawn.")

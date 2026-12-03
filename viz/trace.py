@@ -1,11 +1,10 @@
-"""Instrumented run of the simulation for the frontend.
+"""Recorded run of the simulation for the frontend.
 
-This mirrors dns_demo/harness/runner.py step for step, but records an event for
-everything that happens. It does NOT modify anyone's module: it only uses the
-public pieces (fabric.observe(), the detector/client attributes, a cache
-subclass) to watch what the code is doing.
+Mirrors dns_demo/harness/runner.py step for step and records an event for each
+packet and state change, by observing the fabric and wrapping the cache. It
+does not change any module's behaviour.
 
-run_traced(cfg, seed) -> {"config": {...}, "events": [...], "summary": {...}}
+run_traced(cfg, seed) -> {"events": [...], "summary": {...}}
 """
 import random
 import threading
@@ -18,7 +17,7 @@ from dns_demo.resolver.resolver import MockResolver, LEGIT_IP, RESOLVER_IP
 from dns_demo.client.cache import DnsCache
 from dns_demo.client.stub import ClientStub, CLIENT_IP
 from dns_demo.attacker.malware import MalwareAgent
-from dns_demo.attacker.attacker import OffPathAttacker, ATTACKER_IP
+from dns_demo.attacker.attacker import OffPathAttacker, ATTACKER_IP, FULL_TXID_SPACE
 from dns_demo.defense.detector import Detector
 from dns_demo.defense.mitigator import Mitigator
 
@@ -42,7 +41,7 @@ class Recorder:
 
 
 class _TracedCache(_GuardedCache):
-    """Same behaviour as the runner's cache wrapper, plus events."""
+    """The runner's cache wrapper, plus events."""
 
     def __init__(self, cache, mitigator, rec, client_ref):
         super().__init__(cache, mitigator)
@@ -64,9 +63,8 @@ class _TracedCache(_GuardedCache):
         self._rec.emit("cache_flush")
 
 
-# The client and the attacker run on different threads, so the raw arrival order
-# inside one lookup is a race (e.g. the flood can be logged before the query).
-# For display we order each lookup's events by the order the protocol implies.
+# Client and attacker run on different threads, so raw log order within a lookup
+# is racy; for display, events are sorted into protocol order per lookup.
 _RANK = {"cache_flush": 0, "lookup_start": 1, "query": 2, "resolver_reply": 3,
          "detector_tripped": 4, "client_pending": 5, "flood_start": 6,
          "spoofed_reply": 7, "cache_write": 8, "cache_write_withheld": 8,
@@ -87,7 +85,7 @@ def run_traced(cfg: Config, seed=None) -> dict:
     if seed is not None:
         random.seed(seed)
     rec = Recorder()
-    flood_flag = threading.local()   # True on the thread that is flooding
+    flood_flag = threading.local()   # set on the thread sending the spoofed flood
 
     fabric = RealFabric(rtt_ms=cfg.rtt_ms, attacker_pps=cfg.attacker_pps)
     MockResolver(fabric)
@@ -118,8 +116,7 @@ def run_traced(cfg: Config, seed=None) -> dict:
             state["detector_tripped"] = True
             rec.emit("detector_tripped", reason=detector.reason, actor="detector")
 
-    # Registered AFTER the detector so the detector has already looked at the
-    # packet when we record it.
+    # Registered after the detector, so the detector has seen each packet first.
     def on_packet(msg):
         base = {"src_ip": msg.src_ip, "dst_ip": msg.dst_ip,
                 "src_port": msg.src_port, "dst_port": msg.dst_port,
@@ -140,19 +137,20 @@ def run_traced(cfg: Config, seed=None) -> dict:
         "rtt_ms": cfg.rtt_ms, "attacker_pps": cfg.attacker_pps,
         "txid_space": cfg.txid_space, "defense_on": cfg.defense_on,
         "target": cfg.target, "source_port": cfg.source_port,
-        "max_attempts": cfg.max_attempts},
+        "max_attempts": cfg.max_attempts,
+        "max_wrong": client.max_wrong, "real_txid_space": FULL_TXID_SPACE},
         ips={"client": CLIENT_IP, "resolver": RESOLVER_IP,
              "attacker": ATTACKER_IP, "legit": LEGIT_IP},
         seed=seed)
 
-    # 1. port reservation
+    # Step 1: port reservation.
     total = len(fabric.free_ports())
     malware.reserve_ports(keep_free=cfg.source_port)
     free_after = len(fabric.free_ports())
     rec.emit("ports_reserved", total=total, reserved=total - free_after,
              free=free_after, kept_free=cfg.source_port, actor="malware")
 
-    # 2. lookups
+    # Steps 2-4: lookups raced by the flood until a reply is accepted.
     accepted = None
     attempts = 0
     while attempts < cfg.max_attempts:
