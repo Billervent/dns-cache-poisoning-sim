@@ -9,6 +9,12 @@ port-reservation signature (one program holding almost every ephemeral port) or
 a burst of wrong-TXID replies, and a mitigator then verifies answers with
 independent repeat lookups and caches nothing unverified.
 
+**Live demo:** https://dns-cache-poisoning-sim.onrender.com/ (hosted on Render's
+free tier: the first visit after a quiet spell can take about a minute while
+the server wakes up, and only one run happens at a time, so a run started by
+someone else may make yours wait). The simulation runs on the server, in
+memory, exactly as it does locally.
+
 ## Legal & safety scope — read first
 - **Loopback / in-memory only.** No real network, no real spoofing. "Spoofed"
   source IPs are just fields on a `DnsMessage` object.
@@ -74,9 +80,13 @@ Charts (optional, needs `matplotlib`): `python -m dns_demo.harness.charts`
 sweeps the TXID space and plots the brute-force cost (victim lookups to poison)
 to `poison_cost.png`. The printed table works even without matplotlib.
 
-The browser demo is described in [`viz/README.md`](viz/README.md). The layout
-it follows is `viz/design/d3_stage.png`, and `viz/design/screens/` holds
-screenshots of the page.
+The browser demo is described in [`viz/README.md`](viz/README.md). The current
+page follows `viz/design/e4_feed.png`, and `viz/design/screens_feed/` holds
+screenshots of it (`viz/design/screens/` has the earlier stage layout).
+
+To host it yourself, run `python -m viz.server` with `HOST=0.0.0.0`; the port
+comes from `PORT` (default 8000). On Render: a Python Web Service with build
+command `python --version` and start command `python -m viz.server`.
 
 ## Tests
 `pytest -q` runs 55 tests in `tests/`:
