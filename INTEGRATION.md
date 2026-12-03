@@ -1,16 +1,19 @@
 # Integration notes (M5)
 
-This branch brings the four finished modules together on top of `main` and
-finishes the harness so the demo runs end to end:
+This branch brings the finished modules together on top of `main` and finishes
+the harness so the demo of Alharbi et al., *Collaborative Client-Side DNS Cache
+Poisoning Attack* (IEEE INFOCOM 2019) runs end to end:
 
 ```
 python run.py            -> CACHE POISONED
 python run.py --defense  -> ATTACK BLOCKED
+python run.py --full     -> same scenario over the real 16-bit TXID space
 ```
 
-Up to now the finished code lived on separate branches and `main` still had the
-stub versions, so nothing could actually run. This branch merges them and wires
-them up.
+Before this, the finished code lived on separate branches and `main` still had
+the stub versions, so nothing could actually run. This branch merges them and
+wires them up. The sections below describe the code as it is now; "Later
+changes" lists what changed after the first merge.
 
 ## What was merged
 
@@ -21,54 +24,70 @@ there were no conflicts):
 - `NatalieClient` -> `DnsCache`, `ClientStub` + `tests/test_stub.py`
 - `IzzyDefence` -> `Detector`, `Mitigator`
 
-The attacker, malware and NAT modules were already on `main`.
+The attacker and malware modules were already on `main`. A NAT module was also
+on `main` at the time; it was later removed (`dns_demo/nat` deleted), since NAT
+is out of scope for the Windows, no-NAT profile.
 
 ## The harness (my part)
 
 `dns_demo/harness/runner.py` and `dns_demo/harness/config.py`.
 
-`run()` now does the whole scenario:
+`simulate()` runs the whole scenario and reports each step through an optional
+`emit` callback (the visualizer records these events); `run()` calls it and
+prints the report for the command line.
 
 1. Stand up `RealFabric` and the mock resolver.
-2. (defense on) subscribe the `Detector` and build the `Mitigator`.
+2. (defense on) subscribe the `Detector` before anything else, so its baseline
+   is the full port table, and build the `Mitigator`.
 3. Have the malware reserve every ephemeral port except the client's, so the
    client's source port is predictable (the paper's port-reservation step).
 4. Drive the victim through repeated lookups. Each lookup is one `getaddrinfo`:
-   the client picks a fresh TXID, sends its query, and the attacker floods
+   the client picks a fresh TXID and sends its query, and the attacker floods
    spoofed replies at the known port. Windows aborts a lookup after 5 wrong
    replies, so the attacker only lands about 5 guesses per lookup and the victim
    has to keep retrying until a guess matches. The cache is flushed between
    lookups, which models the fact that any user can flush the Windows DNS cache
-   to retry immediately.
-5. Read the cache and print the verdict plus some metrics (lookups, guesses,
-   detector state, timing).
+   to retry immediately. The malware paces the lookups so the flood stays within
+   the attacker's bandwidth (`attacker_pps`).
+5. After the attack, wait a few RTTs and have the victim look the name up again
+   with no flood running. This shows what the cache really holds.
+6. Print the verdict (CACHE POISONED, ATTACK BLOCKED, INCONCLUSIVE or ATTACK
+   FAILED) plus metrics: lookups, guesses, detector state, rejected forgeries,
+   timing.
 
-Each lookup runs in its own short-lived thread because `resolve()` blocks while
-it waits for a reply, so the flood has to happen while it is waiting. Waiting
-for `pending_txid` to be set, flooding once, then joining keeps each round
-clean with no interference between rounds.
+The flood is sent from a fabric observer: as soon as the fabric carries a query
+from the client, the attacker floods that query's port while the client is
+waiting for its reply. Every client query is flooded, including the defense's
+verification lookups (the worst case for the defense). No extra threads are
+needed.
 
-The defense is wired in with a small wrapper, `_GuardedCache`, instead of
-changing the client. The client still just calls `cache.get()` / `cache.put()`;
-when the detector has tripped, the mitigator tells the wrapper to withhold the
-write, so the forged answer never reaches the cache ("don't cache until
-verified"). With no mitigator it is a transparent pass-through.
+The defense is wired in without changing the client's cache calls:
+
+- `_GuardedCache` wraps `DnsCache`. The client still just calls `cache.get()` /
+  `cache.put()`; once the detector has tripped, the mitigator withholds any
+  write that has not been verified. With no mitigator it is a pass-through.
+- The client's `verifier` hook calls `Mitigator.verify_answer()`. Under attack,
+  an answer is re-checked with 2 uncached repeat lookups, and it is trusted only
+  if they agree. A forged answer is rejected (`LookupRejected`) and the agreed
+  real answer is cached instead.
 
 `dns_demo/harness/charts.py` sweeps the harness over the TXID space and plots
-how many victim lookups the poison takes (the brute-force cost), saving a PNG.
-It averages several runs per point. matplotlib is imported lazily, so the sweep
-and the printed table work without it; only the PNG needs matplotlib installed.
-Run it with `python -m dns_demo.harness.charts`.
+how many victim lookups the poison takes (the brute-force cost), saving
+`poison_cost.png`. It averages several runs per point. matplotlib is imported
+lazily, so the sweep and the printed table work without it; only the PNG needs
+matplotlib installed. Run it with `python -m dns_demo.harness.charts`.
 
-New config knobs (`dns_demo/harness/config.py`):
+Config knobs (`dns_demo/harness/config.py`):
 
 - `txid_space` (default 256) - the TXID guessing space for a demo run. The real
-  field is 16-bit (65536); scaling it down lets the brute force resolve in a few
-  hundred guesses instead of tens of thousands. The client and the attacker both
-  read it, so they stay in step. `simulate.py` reproduces the honest full 16-bit
-  cost separately.
+  field is 16-bit (65,536); scaling it down lets the brute force land in about
+  50 lookups instead of about 13,000. The client and the attacker both read it,
+  so they stay in step.
 - `max_attempts` (default 5000) - a backstop on how many lookups the attack will
-  drive before giving up.
+  drive before giving up (the verdict is then INCONCLUSIVE).
+- `full_txid(cfg)` - the same scenario over the real 65,536 TXIDs, with
+  `max_attempts` raised to 100,000. This is what `run.py --full` and the
+  visualizer's full mode use.
 
 ## Changes I had to make outside the harness
 
@@ -117,16 +136,32 @@ Updated to match the corrected timing model (resolver reply delayed, off-path
 flood immediate, flood rate-limited, query immediate). The original also had a
 test defined inside another test, so it never ran; that is fixed.
 
+## Later changes
+
+After the first merge:
+
+- **Verification defense.** The mitigator now verifies answers with repeat
+  lookups (`verify_answer`) instead of only withholding the cache write, so the
+  real answer ends up cached. The client gained `resolve_uncached()`, a
+  `verifier` hook and the `LookupRejected` exception for this. The detector's
+  wrong-reply history now uses a deque, which keeps long defense runs fast.
+- **Full 16-bit mode.** `full_txid()` in the config and `run.py --full`.
+- **Visualizer.** `viz/` replays a recorded `simulate()` run in the browser;
+  see [`viz/README.md`](viz/README.md).
+- **NAT module removed** (out of scope).
+
 ## Tests
 
-All 47 tests pass (fabric, resolver, cache, client/stub, attacker, malware, NAT,
-and the updated real-fabric tests).
+All 55 tests pass (`pytest -q`): fabric, real-fabric timing, resolver, cache,
+client stub, attacker, malware, mitigator, runner (verdicts, guess counting,
+verification flow) and the visualizer's trace recorder.
 
 ## Known simplifications
 
-- The demo scales the TXID space down (`txid_space`) for speed. The honest full
-  16-bit cost is modelled separately in `simulate.py`.
-- Under defense the forged reply is still accepted during the race but withheld
-  from the cache. That is enough to stop the poisoning (the cache is never
-  poisoned); verifying and then caching the real answer is left as the stretch
-  goal the mitigator already sketches.
+- The demo scales the TXID space down (`txid_space`) for speed. `--full` runs
+  the honest 16-bit cost; it takes a few seconds.
+- Simulated time only: no real network, so the printed times are not real-world
+  attack times.
+- The attacker always knows the client's port (the malware tells it) and floods
+  every query, including verification lookups. This is the strongest attacker
+  the scenario allows, so the defense is tested against the worst case.

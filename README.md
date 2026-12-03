@@ -69,3 +69,26 @@ the forged answer fails verification and the real answer is cached instead.
 Charts (optional, needs `matplotlib`): `python -m dns_demo.harness.charts`
 sweeps the TXID space and plots the brute-force cost (victim lookups to poison)
 to `poison_cost.png`. The printed table works even without matplotlib.
+
+The browser demo is described in [`viz/README.md`](viz/README.md). The layout
+it follows is `viz/design/d3_stage.png`, and `viz/design/screens/` holds
+screenshots of the page.
+
+## Tests
+`pytest -q` runs 55 tests in `tests/`:
+
+| File | Checks |
+| --- | --- |
+| `test_fabric.py` | `DnsMessage` replies, `FakeFabric` delivery, observers, port reservation |
+| `test_real_fabric.py` | `RealFabric` timing: resolver reply delayed, flood immediate and rate-limited |
+| `test_resolver.py` | the mock resolver's answer (the worked example) |
+| `test_cache_TEMPLATE.py` | `DnsCache` storage, TTL expiry, flush (started from the template, kept its name) |
+| `test_stub.py` | `ClientStub`: lookups, cache hits, timeouts, late replies, abort after 5 wrong TXIDs, retries, uncached lookups, verifier hook |
+| `test_attacker.py` | off-path flood: one reply per TXID, only the target port, TXID-space bounds |
+| `test_malware.py` | port reservation and release, triggering lookups, signalling the attacker |
+| `test_mitigator.py` | verify-before-trust: agreeing repeats accepted, disagreeing ones rejected, unverified writes withheld |
+| `test_runner.py` | end-to-end verdicts (poisoned, blocked, inconclusive), guess counting, verification lookups flooded, no flood on the later visit |
+| `test_trace.py` | the visualizer's event recorder (including full-mode compression) and the server's JSON API |
+
+## License
+See [`LICENSE`](LICENSE).
