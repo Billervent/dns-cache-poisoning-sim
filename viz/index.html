@@ -1,211 +1,332 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DNS Cache Poisoning – Live Simulation View</title>
+<title>DNS Cache Poisoning Demo</title>
+<link rel="icon" href="data:,">
 <style>
-:root{
-  --bg:#f6f7f9; --panel:#ffffff; --line:#d9dde3; --text:#1c2128; --muted:#667085;
-  --client:#2563eb; --resolver:#0f9d8a; --attacker:#dc2626; --defense:#d97706; --cache:#7c3aed;
-  --ok:#16a34a; --bad:#dc2626; --code-bg:#eef1f5;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+:root, :root[data-theme="dark"]{
+  --bg:#1e2124; --panel:#26292d; --ink:#e8e6e1; --muted:#9a978f; --line:#3a3e43;
+  --accent:#6f9fd8; --red:#e5675c; --red-bg:#3a2422; --green:#5fb878; --green-bg:#1f3326;
+  --on-accent:#14171a;
 }
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#0f1318; --panel:#171c23; --line:#2b333d; --text:#e6e9ee; --muted:#8c97a6;
-    --client:#5b9bff; --resolver:#2dd4bf; --attacker:#ff6b6b; --defense:#fbbf24; --cache:#a78bfa;
-    --ok:#4ade80; --bad:#ff6b6b; --code-bg:#222a34; }
+:root[data-theme="light"]{
+  --bg:#fafaf8; --panel:#ffffff; --ink:#1a1a1a; --muted:#5f5d58; --line:#d4d2cc;
+  --accent:#1f4e8c; --red:#b3261e; --red-bg:#fbeceb; --green:#1e7b3c; --green-bg:#e8f4ec;
+  --on-accent:#ffffff;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
-h1{font-size:16px;margin:0 8px 0 0;font-weight:650}
-.ctl{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
-.ctl input[type=number]{width:78px}
-input,select,button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
-button{cursor:pointer}
+html{font-size:16px}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:1rem/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,"SFMono-Regular",Menlo,monospace}
+button,select,input{font:inherit;color:inherit}
+button{background:transparent;border:1px solid var(--line);border-radius:0;padding:.45rem .8rem;cursor:pointer}
 button:hover:not(:disabled){border-color:var(--muted)}
-button:disabled{opacity:.45;cursor:default}
-button.primary{background:var(--client);border-color:var(--client);color:#fff;font-weight:600}
-main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:12px;padding:12px 16px;max-width:1500px;margin:0 auto}
-@media (max-width:980px){main{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
-.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px;font-weight:600}
-#banner{display:none;margin-bottom:12px;padding:12px 14px;border-radius:10px;font-weight:650;font-size:15px}
-#banner.bad{display:block;background:color-mix(in srgb,var(--bad) 16%,var(--panel));border:1px solid var(--bad);color:var(--bad)}
-#banner.ok{display:block;background:color-mix(in srgb,var(--ok) 16%,var(--panel));border:1px solid var(--ok);color:var(--ok)}
-#banner.neutral{display:block;background:var(--panel);border:1px solid var(--line)}
-#banner small{display:block;font-weight:400;color:var(--text);margin-top:2px}
-svg{width:100%;height:auto;display:block}
-.node rect{fill:var(--panel);stroke-width:2}
-.node text{fill:var(--text)}
-.node .sub{fill:var(--muted);font-size:11px}
-.node .own{font-size:10px;fill:var(--muted)}
-.edge{stroke:var(--line);stroke-width:2;fill:none}
-.edge.dash{stroke-dasharray:4 4}
-.flash{animation:flash .5s}
-@keyframes flash{0%{filter:drop-shadow(0 0 8px currentColor)}100%{filter:none}}
-#now{font-size:15px;font-weight:600;min-height:44px;margin:6px 2px 0}
-#nowcode{font-family:var(--mono);font-size:12px;color:var(--muted);margin:2px 2px 0}
-.transport{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
-#scrub{flex:1 1 200px;min-width:140px}
-.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-.stat{background:var(--code-bg);border-radius:8px;padding:8px 10px}
-.stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
-.stat span{font-size:12px;color:var(--muted)}
-.bar{height:10px;background:var(--code-bg);border-radius:6px;overflow:hidden}
-.bar>i{display:block;height:100%;width:0;background:var(--defense);transition:width .2s}
-.row{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:4px 0}
-.mono{font-family:var(--mono);font-size:12px}
-.tag{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:600;border:1px solid currentColor}
-.t-client{color:var(--client)}.t-resolver{color:var(--resolver)}.t-attacker{color:var(--attacker)}.t-defense{color:var(--defense)}.t-cache{color:var(--cache)}.t-sys{color:var(--muted)}
-#grid{display:flex;flex-wrap:wrap;gap:2px;max-height:110px;overflow:auto;margin-top:6px}
-#grid i{width:9px;height:9px;border-radius:2px;background:var(--line)}
-#grid i.hit{background:var(--attacker)}
-#log{height:300px;overflow:auto;font-size:12.5px}
-.lr{padding:4px 6px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:48px 78px 1fr;gap:6px;align-items:baseline}
-.lr .code{grid-column:3;font-family:var(--mono);font-size:11px;color:var(--muted)}
-.lr.hot{background:color-mix(in srgb,var(--attacker) 10%,transparent)}
-.lr.good{background:color-mix(in srgb,var(--ok) 10%,transparent)}
-.full{grid-column:1/-1}
-footer{padding:10px 16px 24px;color:var(--muted);font-size:12px;max-width:1500px;margin:0 auto}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
-#cachebox{font-family:var(--mono);font-size:12px;min-height:38px}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.page{max-width:1600px;margin:0 auto;padding:1.75rem 2.75rem 2rem}
+
+header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem 2rem;padding-bottom:1rem;border-bottom:2px solid var(--ink)}
+h1{font-size:2rem;line-height:1.2;margin:.5rem 0 .3rem;font-weight:700}
+.cite{color:var(--muted);font-size:.9rem;margin:0;max-width:42rem}
+.controls{display:flex;flex-direction:column;align-items:flex-end;gap:.7rem}
+.runrow{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:flex-end}
+.run{font-size:1.05rem;font-weight:700;padding:.65rem 1.2rem;border:2px solid var(--ink)}
+.run[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.moderow{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;justify-content:flex-end;font-size:.9rem}
+.moderow .lbl{color:var(--muted);font-size:.85rem}
+@media (max-width:1250px){.controls{align-items:flex-start}.runrow,.moderow{justify-content:flex-start}}
+.seg{display:inline-flex}
+.seg button{font-size:.9rem;padding:.45rem .9rem}
+.seg button+button{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+
+ol.rail{list-style:none;margin:1.1rem 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:0 1rem}
+ol.rail button{width:100%;border:0;border-top:5px solid var(--line);padding:.55rem 0 0;text-align:left;color:var(--muted);font-size:1rem;background:none}
+ol.rail button b{margin-right:.35rem}
+ol.rail button.done{border-top-color:var(--ink);color:var(--ink)}
+ol.rail button.current{border-top-color:var(--accent);color:var(--accent);font-weight:700}
+ol.rail button.out-bad{color:var(--red);border-top-color:var(--red);font-weight:700}
+ol.rail button.out-good{color:var(--green);border-top-color:var(--green);font-weight:700}
+@media (max-width:760px){ol.rail{grid-template-columns:repeat(2,1fr);gap:.6rem 1rem}}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:1.75rem;align-items:start}
+@media (max-width:1200px){.main{grid-template-columns:minmax(0,1fr)}}
+#status{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.4rem 1rem;
+  border:2px solid var(--ink);padding:.7rem 1.25rem;min-height:3.6rem}
+#status .state{font-size:1.5rem;font-weight:700;text-transform:uppercase;letter-spacing:.01em;overflow-wrap:anywhere}
+#status .ctx{font-size:.8rem;color:var(--muted)}
+#status.bad{border-color:var(--red);background:var(--red-bg)} #status.bad .state{color:var(--red)}
+#status.good{border-color:var(--green);background:var(--green-bg)} #status.good .state{color:var(--green)}
+#caption{margin:1rem 0;padding:.1rem 0 .1rem 1.25rem;border-left:5px solid var(--accent);font-size:1.6rem;line-height:1.35;min-height:4.5rem}
+.stage{background:var(--panel);border:1px solid var(--line);padding:.5rem}
+svg{display:block;width:100%;height:auto}
+
+.frame{fill:none;stroke:var(--muted);stroke-width:2}
+.box{fill:var(--panel);stroke:var(--muted);stroke-width:2}
+.t-frame{font:700 17px system-ui,sans-serif;fill:var(--muted);letter-spacing:.12em}
+.t-h{font:700 22px system-ui,sans-serif;fill:var(--ink)}
+.t-s{font:17px system-ui,sans-serif;fill:var(--muted)}
+.t-m{font:18px ui-monospace,Consolas,monospace;fill:var(--muted)}
+.t-l{font:17px system-ui,sans-serif;fill:var(--ink)}
+.wire{fill:none;stroke:var(--ink);stroke-width:2}
+.wire.real{stroke:var(--muted);stroke-dasharray:9 7}
+.wire.spoof{stroke:var(--red);stroke-width:3}
+.wire.signal{stroke:var(--red);stroke-dasharray:2 5}
+.red{fill:var(--red)} .green{fill:var(--green)} .accent{fill:var(--accent)}
+#n-malware .box{stroke:var(--red);stroke-dasharray:8 6}
+#n-attacker .box{stroke:var(--red)}
+#n-defense .box{stroke:var(--accent)}
+.node.off{opacity:.45}
+.node.active .box{stroke-width:4}
+.node.bad .box, #n-cache.bad .box{stroke:var(--red);stroke-width:3}
+.node.good .box, #n-defense.good .box, #n-cache.good .box{stroke:var(--green);stroke-width:3}
+@media (prefers-reduced-motion:reduce){#layer{display:none}}
+
+aside section{border-top:2px solid var(--ink);padding:.8rem 0 1.1rem}
+aside h2{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 .55rem;font-weight:700}
+.boxes{display:flex;gap:.35rem;margin-bottom:.5rem;min-height:22px}
+.boxes i{width:22px;height:22px;border:2px solid var(--red)}
+.boxes i.on{background:var(--red)}
+.row{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;padding:.28rem 0}
+.rows .row+.row{border-top:1px solid var(--line)}
+.row .v{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:1.1rem}
+.bar{height:8px;background:var(--line);margin:.35rem 0 .6rem}
+.bar i{display:block;height:100%;width:0;background:var(--accent)}
+#d-state{font-size:1.35rem;font-weight:700;margin:0}
+#d-note{color:var(--muted);font-size:.85rem;margin:.2rem 0 0}
+#cache-line{font-size:1.1rem;margin:0;overflow-wrap:anywhere}
+#cache-note{color:var(--muted);font-size:.85rem;margin:.25rem 0 0}
+.c-bad{color:var(--red)} .c-good{color:var(--green)} .c-muted{color:var(--muted)} .c-accent{color:var(--accent)}
+
+.playback{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin-top:1.4rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.95rem}
+.playback .grow{flex:1 1 220px;display:flex;align-items:center;gap:.8rem;min-width:180px}
+#scrub{flex:1;accent-color:var(--accent)}
+#pos{color:var(--muted);font-size:.85rem;white-space:nowrap}
+.jump{display:inline-flex;align-items:center;gap:.4rem;color:var(--muted);font-size:.85rem}
+.jump button{color:var(--ink);padding:.35rem .7rem}
+#speed-wrap{display:inline-flex;align-items:center;gap:.4rem;color:var(--muted);font-size:.85rem}
+#speed-wrap[hidden]{display:none}
+#speed{accent-color:var(--accent);width:6rem}
+
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.6rem 1.5rem;margin-top:1rem;font-size:.85rem;color:var(--muted)}
+footer .links{display:flex;gap:1.2rem;align-items:center}
+.linkbtn{border:0;padding:0;text-decoration:underline;color:var(--ink);font-size:.85rem}
+#details{margin-top:1.2rem;border-top:2px solid var(--ink);padding-top:1rem;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:2rem}
+#details[hidden]{display:none}
+@media (max-width:1000px){#details{grid-template-columns:1fr}}
+#details h3{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 .5rem}
+#details p{margin:.2rem 0 1rem;font-size:.95rem}
+table.params{width:100%;border-collapse:collapse;font-size:.9rem;margin-bottom:1rem}
+table.params td{padding:.3rem 0;border-bottom:1px solid var(--line)}
+table.params td+td{text-align:right;font-family:ui-monospace,Consolas,monospace}
+#grid{display:flex;flex-wrap:wrap;gap:3px;align-items:center;max-height:9rem;overflow:auto}
+#grid i{width:12px;height:12px;background:var(--line)}
+#grid i.hit{background:var(--red)}
+#grid i.rej{background:var(--green)}
+#grid span{font-size:.8rem;color:var(--muted);padding:0 .4rem}
+.legend{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.8rem;color:var(--muted);margin:.4rem 0 1rem}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:.3rem;vertical-align:-1px}
+#log{max-height:28rem;overflow:auto;border:1px solid var(--line);font-size:.85rem}
+.lr{display:grid;grid-template-columns:3.5rem 1fr;gap:.2rem .6rem;padding:.4rem .6rem;border-bottom:1px solid var(--line)}
+.lr .n{color:var(--muted)}
+.lr .code{grid-column:2;color:var(--muted);font-size:.78rem}
+.lr.hot{background:var(--red-bg)} .lr.good{background:var(--green-bg)}
+@media (max-width:700px){.page{padding:1rem}h1{font-size:1.5rem}#caption{font-size:1.25rem}}
 </style>
 </head>
 <body>
+<div class="page">
 <header>
-  <h1>DNS Cache Poisoning · live view</h1>
-  <label class="ctl"><input type="checkbox" id="defense"> Defense ON</label>
-  <label class="ctl">TXID space <select id="mode"><option value="demo">scaled (256)</option><option value="full">full 16-bit (65,536)</option></select></label>
-  <button class="primary" id="run">Run simulation</button>
-  <span class="ctl" id="status"></span>
+  <div>
+    <h1>Can malware poison your computer's DNS?</h1>
+    <p class="cite">In-memory simulation of Alharbi et al., "Collaborative Client-Side DNS Cache Poisoning Attack", IEEE INFOCOM 2019</p>
+  </div>
+  <div class="controls">
+    <div class="runrow">
+      <button class="run" id="run-off" aria-pressed="false">&#9654; Run attack, no defense</button>
+      <button class="run" id="run-on" aria-pressed="false">&#9654; Run attack, defense on</button>
+    </div>
+    <div class="moderow">
+      <span class="lbl">Mode</span>
+      <span class="seg" role="group" aria-label="TXID space">
+        <button id="mode-demo" aria-pressed="true">Scaled demo</button>
+        <button id="mode-full" aria-pressed="false">Full 16-bit</button>
+      </span>
+      <button id="reset">Reset</button>
+    </div>
+  </div>
 </header>
 
-<main>
-  <section>
-    <div id="banner"></div>
-    <div class="card">
-      <h2>What the code is doing</h2>
-      <svg id="stage" viewBox="0 0 760 380" role="img" aria-label="Network diagram of client, resolver, attacker and defense">
-        <!-- edges (all traffic goes through the in-memory Fabric hub) -->
-        <path class="edge" d="M180 180 L380 180"/><path class="edge" d="M380 180 L580 70"/><path class="edge" d="M380 180 L580 290"/>
-        <path class="edge dash" d="M380 180 L380 270"/>
-        <path class="edge dash" d="M100 222 L100 262"/>
-        <circle cx="380" cy="180" r="30" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
-        <text x="380" y="177" text-anchor="middle" font-size="11" fill="var(--text)" font-weight="600">Fabric</text>
-        <text x="380" y="191" text-anchor="middle" font-size="9" fill="var(--muted)">in-memory</text>
+<ol class="rail" id="rail">
+  <li><button data-step="1"><b>1</b>Malware reserves ports</button></li>
+  <li><button data-step="2"><b>2</b><span id="step2-lbl">Victim looks up the bank</span></button></li>
+  <li><button data-step="3"><b>3</b>Spoofed replies race the real reply</button></li>
+  <li><button data-step="4"><b>4</b><span id="step4-lbl">Poisoned or rejected</span></button></li>
+</ol>
 
-        <g class="node" id="n-client" style="color:var(--client)">
-          <rect x="20" y="138" width="160" height="84" rx="10" stroke="var(--client)"/>
-          <text x="100" y="164" text-anchor="middle" font-weight="650">Victim client</text>
-          <text class="sub" x="100" y="181" text-anchor="middle">ClientStub</text>
-          <text class="sub" id="c-line" x="100" y="198" text-anchor="middle">idle</text>
-          <text class="own" x="100" y="213" text-anchor="middle">client/stub.py</text>
+<div class="main">
+  <div>
+    <div id="status" role="status" aria-live="polite"><span class="state" id="st-state">Idle</span><span class="ctx" id="st-ctx"></span></div>
+    <p id="caption">Choose a run above. The page replays a run recorded from the simulation code.</p>
+    <div class="stage">
+      <svg id="stage" viewBox="0 0 1150 610" role="img" aria-label="Victim's computer with malware, DNS client, defense and cache; the real DNS resolver and the off-path attacker outside">
+        <defs>
+          <marker id="ar-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink)"/></marker>
+          <marker id="ar-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+          <marker id="ar-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--red)"/></marker>
+        </defs>
+        <rect class="frame" x="22" y="28" width="456" height="554"/>
+        <text class="t-frame" x="44" y="66">VICTIM'S COMPUTER</text>
+
+        <path class="wire signal" id="w-signal" d="M450,124 C640,130 640,470 796,494"/>
+        <line class="wire" x1="450" y1="214" x2="792" y2="121" marker-end="url(#ar-ink)"/>
+        <line class="wire real" x1="796" y1="176" x2="456" y2="236" marker-end="url(#ar-muted)"/>
+        <line class="wire spoof" x1="796" y1="452" x2="456" y2="264" marker-end="url(#ar-red)"/>
+        <text class="t-l" x="570" y="160">query</text>
+        <text class="t-s" x="640" y="250">real reply · slow (round trip)</text>
+        <text class="t-l red" x="800" y="384">spoofed replies · fast burst</text>
+        <text class="t-l red" x="560" y="572">malware tells attacker the port</text>
+
+        <g class="node" id="n-malware">
+          <rect class="box" x="50" y="86" width="400" height="76"/>
+          <text class="t-h red" x="70" y="118">Malware (ordinary app, no admin)</text>
+          <text class="t-s" x="70" y="146" id="m-line">idle</text>
         </g>
-        <g class="node" id="n-cache" style="color:var(--cache)">
-          <rect x="20" y="262" width="160" height="84" rx="10" stroke="var(--cache)"/>
-          <text x="100" y="286" text-anchor="middle" font-weight="650">DNS cache</text>
-          <text class="sub" id="k-line1" x="100" y="306" text-anchor="middle">empty</text>
-          <text class="sub" id="k-line2" x="100" y="322" text-anchor="middle"> </text>
-          <text class="own" x="100" y="338" text-anchor="middle">client/cache.py</text>
+        <g class="node" id="n-client">
+          <rect class="box" x="50" y="186" width="400" height="84"/>
+          <text class="t-h" x="70" y="220">DNS client</text>
+          <text class="t-m" x="70" y="252" id="c-line">idle</text>
         </g>
-        <g class="node" id="n-resolver" style="color:var(--resolver)">
-          <rect x="580" y="28" width="160" height="84" rx="10" stroke="var(--resolver)"/>
-          <text x="660" y="54" text-anchor="middle" font-weight="650">Real resolver</text>
-          <text class="sub" x="660" y="71" text-anchor="middle">MockResolver</text>
-          <text class="sub" x="660" y="88" text-anchor="middle" id="r-line">203.0.113.10</text>
-          <text class="own" x="660" y="103" text-anchor="middle">resolver/resolver.py</text>
+        <g class="node" id="n-defense">
+          <rect class="box" x="50" y="294" width="400" height="84"/>
+          <text class="t-h accent" x="70" y="328" id="d-title">Defense: off</text>
+          <text class="t-s" x="70" y="358" id="d-line">detector + verification</text>
         </g>
-        <g class="node" id="n-attacker" style="color:var(--attacker)">
-          <rect x="580" y="248" width="160" height="96" rx="10" stroke="var(--attacker)"/>
-          <text x="660" y="272" text-anchor="middle" font-weight="650">Attacker</text>
-          <text class="sub" x="660" y="289" text-anchor="middle">Malware + OffPathAttacker</text>
-          <text class="sub" id="a-line" x="660" y="306" text-anchor="middle">idle</text>
-          <text class="sub" id="a-line2" x="660" y="322" text-anchor="middle"> </text>
-          <text class="own" x="660" y="337" text-anchor="middle">attacker/*.py</text>
+        <g class="node" id="n-cache">
+          <rect class="box" x="50" y="402" width="400" height="150"/>
+          <text class="t-h" x="70" y="438">DNS cache</text>
+          <text class="t-m" x="70" y="478" id="k-line">(empty)</text>
+          <text class="t-s" x="70" y="512" id="k-note"> </text>
         </g>
-        <g class="node" id="n-defense" style="color:var(--defense)">
-          <rect x="290" y="270" width="180" height="76" rx="10" stroke="var(--defense)"/>
-          <text x="380" y="293" text-anchor="middle" font-weight="650">Defense</text>
-          <text class="sub" x="380" y="310" text-anchor="middle">Detector + Mitigator</text>
-          <text class="sub" id="d-line" x="380" y="326" text-anchor="middle">off</text>
-          <text class="own" x="380" y="339" text-anchor="middle">defense/*.py</text>
+        <g class="node" id="n-resolver">
+          <rect class="box" x="796" y="64" width="326" height="132"/>
+          <text class="t-h" x="816" y="102">Real DNS resolver</text>
+          <text class="t-m" x="816" y="138" id="r-ip"> </text>
+          <text class="t-s" x="816" y="172" id="r-ans"> </text>
+        </g>
+        <g class="node" id="n-attacker">
+          <rect class="box" x="796" y="396" width="326" height="132"/>
+          <text class="t-h red" x="816" y="434">Off-path attacker</text>
+          <text class="t-m" x="816" y="470" id="a-ip"> </text>
+          <text class="t-s" x="816" y="504" id="a-line"> </text>
         </g>
         <g id="layer"></g>
       </svg>
-      <div class="legend">
-        <span><i style="background:var(--client)"></i>query</span>
-        <span><i style="background:var(--resolver)"></i>real reply (slow: pays RTT)</span>
-        <span><i style="background:var(--attacker)"></i>spoofed reply (fast, rate-limited)</span>
-      </div>
-      <div id="now">Press “Run simulation”.</div>
-      <div id="nowcode"></div>
-      <div class="transport">
-        <button id="b-reset" disabled title="Back to start">⏮</button>
-        <button id="b-back" disabled title="Step back (←)">◀</button>
-        <button id="b-play" disabled title="Play / pause (space)">▶ Play</button>
-        <button id="b-step" disabled title="Step forward (→)">▶|</button>
-        <button id="b-next" disabled title="Jump to the next lookup">Next lookup ⏭</button>
-        <button id="b-end" disabled title="Jump to the end">End ⏭⏭</button>
-        <label class="ctl">Speed <input type="range" id="speed" min="0" max="6" value="2"></label>
-        <input type="range" id="scrub" min="0" max="0" value="0" disabled>
-        <span class="ctl mono" id="pos">0 / 0</span>
-      </div>
     </div>
-  </section>
+  </div>
 
-  <aside style="display:grid;gap:12px;align-content:start">
-    <div class="card">
-      <h2>Brute force progress</h2>
-      <div class="stats">
-        <div class="stat"><b id="s-look">0</b><span>victim lookups (getaddrinfo)</span></div>
-        <div class="stat"><b id="s-guess">0</b><span>spoofed TXID guesses</span></div>
-        <div class="stat"><b id="s-wrong">–</b><span>wrong replies this lookup</span></div>
-        <div class="stat"><b id="s-odds">–</b><span>chance a lookup is poisoned</span></div>
-      </div>
-      <div class="legend" style="margin-top:8px"><span><i style="background:var(--line)"></i>miss (aborted after too many wrong replies)</span><span><i style="background:var(--attacker)"></i>forged reply accepted</span></div>
-      <div id="grid"></div>
-    </div>
-    <div class="card">
-      <h2>Detector &amp; Mitigator</h2>
-      <div class="row"><span>Detector</span><b id="d-state">disabled</b></div>
-      <div class="row"><span>Ports reserved by malware</span><span class="mono" id="p-txt">–</span></div>
+  <aside aria-label="Run state">
+    <section>
+      <h2>This lookup</h2>
+      <div class="boxes" id="boxes"></div>
+      <div class="row"><span>Wrong replies</span><span class="v" id="v-wrong">–</span></div>
+    </section>
+    <section class="rows">
+      <h2>So far</h2>
+      <div class="row"><span>Victim lookups</span><span class="v" id="v-look">0</span></div>
+      <div class="row"><span>Spoofed guesses</span><span class="v" id="v-guess">0</span></div>
+      <div class="row"><span>Forged answers rejected</span><span class="v" id="v-rej">0</span></div>
+    </section>
+    <section>
+      <h2>Ports held by malware</h2>
       <div class="bar"><i id="p-bar"></i></div>
-      <div class="mono" id="d-reason" style="margin-top:6px;color:var(--muted)"></div>
-      <div class="row" style="margin-top:8px"><span>Cache writes withheld</span><b id="d-with">0</b></div>
-    </div>
-    <div class="card">
-      <h2>Client DNS cache (www.bank.example)</h2>
-      <div id="cachebox">empty</div>
-    </div>
+      <div class="row"><span id="p-held">–</span><span class="v" id="p-free"></span></div>
+    </section>
+    <section>
+      <h2>Defense</h2>
+      <p id="d-state" class="c-muted">–</p>
+      <p id="d-note"></p>
+    </section>
+    <section>
+      <h2>Victim's DNS cache</h2>
+      <p id="cache-line" class="mono c-muted">–</p>
+      <p id="cache-note"></p>
+    </section>
   </aside>
+</div>
 
-  <section class="card full">
-    <h2>Event log (every line maps to a function in the code)</h2>
+<div class="playback">
+  <button id="b-restart" title="Back to the start" aria-label="Back to the start" disabled>&#9198;</button>
+  <button id="b-back" title="Step back (left arrow)" aria-label="Step back" disabled>&#9664;</button>
+  <button id="b-play" title="Play or pause (space)" disabled>Play</button>
+  <button id="b-step" title="Step forward (right arrow)" aria-label="Step forward" disabled>&#9654;</button>
+  <button id="b-next" disabled>Next lookup</button>
+  <button id="b-end" disabled>End</button>
+  <span class="grow"><input type="range" id="scrub" min="0" max="0" value="0" disabled aria-label="Position in the recorded run"><span id="pos" class="mono">0 / 0</span></span>
+  <span class="jump">Jump to step <button data-jump="1" disabled>1</button><button data-jump="2" disabled>2</button><button data-jump="3" disabled>3</button><button data-jump="4" disabled>4</button></span>
+  <span class="seg" role="group" aria-label="Playback style">
+    <button id="pm-demo" aria-pressed="true">Demo mode</button>
+    <button id="pm-detail" aria-pressed="false">Detailed replay</button>
+  </span>
+  <label id="speed-wrap" hidden>Speed <input type="range" id="speed" min="0" max="6" value="3"></label>
+</div>
+
+<footer>
+  <span id="honesty">No run yet. Every number on this page comes from a recorded simulation run.</span>
+  <span class="links">
+    <button class="linkbtn" id="theme">Light theme</button>
+    <button class="linkbtn" id="toggle-details" aria-expanded="false" aria-controls="details">Show code / details &#9662;</button>
+  </span>
+</footer>
+
+<section id="details" hidden>
+  <div>
+    <h3>Run parameters</h3>
+    <table class="params"><tbody id="params"><tr><td>No run yet</td><td></td></tr></tbody></table>
+    <h3>Chance a lookup is poisoned</h3>
+    <p id="odds">Shown after a run.</p>
+    <h3>Lookup history</h3>
+    <div class="legend"><span><i style="background:var(--line)"></i>missed</span><span><i style="background:var(--red)"></i>forged answer accepted</span><span><i style="background:var(--green)"></i>forged answer rejected</span></div>
+    <div id="grid"></div>
+  </div>
+  <div>
+    <h3>Event log, with the code that produced each event</h3>
     <div id="log"></div>
-  </section>
-</main>
-<footer>The simulation is entirely in-memory (RFC 5737 documentation IPs, <code>.example</code> names): no real network, no real spoofing. This page replays a trace recorded from the real code in <code>dns_demo/</code>.</footer>
+  </div>
+</section>
+</div>
 
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const SPEEDS = [900, 450, 200, 80, 25, 8, 1];          // ms per event
-let EV = [], pos = 0, S = fresh(), timer = null, TRACE = null;
+const fmt = n => Number(n).toLocaleString('en-US');
+const pct = (a, b) => { const p = a / b * 100; return (p < 0.1 ? p.toFixed(4) : p < 1 ? p.toFixed(2) : p.toFixed(1)) + '%'; };
 
-function fresh(){ return {cfg:null, ips:null, ports:null, lookups:0, guesses:0, wrong:0, maxWrong:null, accepted:false,
-  spoofIgnored:false, expected:null, cache:null, withheld:0, tripped:null, hist:[], verdict:null, flood:false, dState:'off',
-  rejected:0, verifying:false, later:null}; }
+let EV = [], TRACE = null, pos = 0, S = fresh(), timer = null;
+let runMode = 'demo';      // TXID space: 'demo' (scaled) or 'full'
+let playMode = 'demo';     // playback: 'demo' (paced) or 'detail'
+let PLAN = null, JUMPS = null, DEFAULTS = null, polling = null;
+const SPEEDS = [900, 450, 220, 90, 30, 10, 1];   // detailed replay, ms per event
 
-/* ---------- reducer: event -> state ---------- */
+function fresh(){
+  return {cfg:null, ips:null, ports:null, lookups:0, guesses:0, wrong:0, maxWrong:null,
+    accepted:false, spoofIgnored:false, expected:null, purpose:'lookup', phase:'attack',
+    cache:null, cacheNote:'', rejected:0, tripped:null, verifying:null, flood:false,
+    hist:[], verdict:null, step:0, later:null, lastRejected:null, finalAttempt:0};
+}
+
+/* ---------- event -> state ---------- */
 function apply(e, s){
+  if(e.phase) s.phase = e.phase;
   switch(e.type){
-    case 'start': s.cfg=e.config; s.ips=e.ips; s.maxWrong=e.config.max_wrong; s.dState=e.config.defense_on?'quiet':'off'; break;
+    case 'start': s.cfg=e.config; s.ips=e.ips; s.maxWrong=e.config.max_wrong; break;
     case 'ports_reserved': s.ports=e; break;
     case 'lookup_start': s.lookups=e.attempt; s.wrong=0; s.accepted=false; s.expected=null; s.flood=false; break;
-    case 'query': s.wrong=0; s.accepted=false; break;
+    case 'cache_flush': s.cache=null; s.cacheNote=`flushed before lookup #${fmt(e.attempt)}`; break;
+    case 'query': s.purpose=e.purpose; s.wrong=0; s.accepted=false; s.expected=e.txid; break;
     case 'client_pending': s.expected=e.txid; s.maxWrong=e.max_wrong; break;
     case 'flood_start': s.flood=true; break;
     case 'spoofed_reply':
@@ -213,221 +334,496 @@ function apply(e, s){
       s.spoofIgnored = s.accepted;
       if(!s.accepted){ if(e.txid_match) s.accepted=true; else if(s.wrong<s.maxWrong) s.wrong++; }
       break;
+    case 'resolver_reply': s.flood=false; break;
+    case 'detector_tripped': s.tripped=e.reason; break;
+    case 'verify_start': s.verifying=e; break;
+    case 'verify_result': s.verifying=null; s.lastVerify=e; break;
+    case 'lookup_rejected': s.rejected++; s.lastRejected=e.candidate; s.cacheNote='forged answer rejected by verification'; break;
+    case 'cache_write': s.cache={ip:e.ip, poisoned:e.poisoned}; s.cacheNote=''; break;
+    case 'cache_write_withheld': s.cacheNote=`${e.ip} withheld: not verified`; break;
+    case 'lookup_end':
+      s.flood=false;
+      s.hist.push(e.error==='rejected' ? 'rej' : (e.ip && s.ips && e.ip===s.ips.attacker) ? 'hit' : 'miss');
+      break;
     case 'lookups_skipped':
       s.lookups=e.last; s.guesses+=e.guesses;
-      for(let i=0;i<e.count;i++) s.hist.push(0);
+      s.hist.push({skip:e.count});
       break;
-    case 'verify_start': s.verifying=true; break;
-    case 'verify_result': s.verifying=false; break;
-    case 'lookup_rejected': s.rejected++; break;
+    case 'later_visit_start': s.purpose='lookup'; break;
     case 'later_visit_end': s.later=e; break;
-    case 'cache_flush': s.cache=null; s.withheldMsg=false; break;
-    case 'cache_write': s.cache={ip:e.ip,ttl:e.ttl,poisoned:e.poisoned}; break;
-    case 'cache_write_withheld': s.withheld++; s.lastWithheld=e; break;
-    case 'detector_tripped': s.tripped=e.reason; s.dState='tripped'; break;
-    case 'lookup_end': s.flood=false; s.hist.push((e.ip && e.ip===s.ips.attacker) || e.error==='rejected' ? 1 : 0); break;
     case 'verdict': s.verdict=e; break;
   }
+  const st = stepOf(e, s);
+  if(st) s.step = st;
 }
 
-/* ---------- plain-English description + code reference per event ---------- */
-function describe(e, s){
-  const cfg=s.cfg||{}, ip=s.ips||{};
+// Which of the four narrated steps an event belongs to (0 = no change).
+function stepOf(e, s){
+  if(e.phase==='later' || e.type==='verdict') return 4;
+  if(s.verifying || e.purpose==='verify') return 4;
   switch(e.type){
-    case 'start': return {a:'sys',t:`Run starts · defense ${cfg.defense_on?'ON':'off'} · TXID space ${cfg.txid_space} · RTT ${cfg.rtt_ms} ms`,c:'harness/runner.py · simulate()'};
-    case 'ports_reserved': return {a:'attacker',t:`Malware reserves ${e.reserved.toLocaleString()} of ${e.total.toLocaleString()} ephemeral ports, leaving only :${e.kept_free} free. The client’s source port is now predictable.`,c:'attacker/malware.py · MalwareAgent.reserve_ports()'};
-    case 'lookup_start': return {a:'attacker',t:`Lookup #${e.attempt}: malware makes the victim resolve ${e.target}`,c:'attacker/malware.py · MalwareAgent.trigger() → ClientStub.resolve()'};
-    case 'query': return {a:'client',t:`Client sends a DNS query for ${e.qname} from :${e.src_port} with TXID ${e.txid}${e.purpose==='verify'?' (verification lookup)':''}`,c:'client/stub.py · ClientStub._query_once() → fabric.send(query)'};
-    case 'client_pending': return {a:'client',t:`Client now waits for a reply with TXID ${e.txid} (a secret, 1 of ${cfg.txid_space}). It tolerates ${e.max_wrong} wrong replies.`,c:'client/stub.py · pending_txid, max_wrong'};
-    case 'flood_start': return {a:'attacker',t:`Attacker floods ${e.count} spoofed replies at :${e.port}, guessing TXIDs 0–${e.count-1}`,c:'harness/runner.py · send_flood() → attacker/attacker.py · OffPathAttacker.flood()'};
+    case 'ports_reserved': return 1;
+    case 'lookup_start': case 'cache_flush': case 'query': case 'client_pending': case 'detector_tripped': return 2;
+    case 'flood_start': case 'spoofed_reply': case 'resolver_reply': case 'lookups_skipped': return 3;
+    case 'verify_start': case 'verify_result': case 'lookup_rejected': case 'cache_write': case 'cache_write_withheld': return 4;
+    case 'lookup_end': return e.ip || e.error==='rejected' ? 4 : 3;
+  }
+  return 0;
+}
+
+/* ---------- plain-language caption for the current event ---------- */
+function caption(e, s){
+  const c = s.cfg || {}, ip = s.ips || {}, mw = s.maxWrong;
+  const verifyQ = e.purpose === 'verify';
+  switch(e.type){
+    case 'start': return c.defense_on
+      ? 'The attack starts. This computer has the defense on: a detector watches ports and replies, and suspicious answers are verified before use.'
+      : 'The attack starts. This computer has no defense.';
+    case 'ports_reserved': return `The malware holds ${fmt(e.reserved)} of ${fmt(e.total)} ports. Only port ${e.kept_free} is left, so the DNS client must use it and the attacker knows where to aim.`;
+    case 'detector_tripped': return String(e.reason).startsWith('port')
+      ? 'The detector notices one program holding almost every port and raises an alarm.'
+      : 'The detector sees a burst of wrong replies and raises an alarm.';
+    case 'lookup_start': return `The malware makes the victim look up ${c.target} (lookup #${fmt(e.attempt)}).`;
+    case 'cache_flush': return null;
+    case 'query':
+      if(e.phase==='later') return `The client asks the resolver for ${e.qname} again.`;
+      return verifyQ ? `Verification: the client asks the resolver again with a fresh secret TXID.`
+                     : `The client asks the resolver from port ${e.src_port}, using a secret transaction ID (TXID ${e.txid}).`;
+    case 'client_pending': return `The client will accept the first reply with TXID ${e.txid} and give up after ${e.max_wrong} wrong ones.`;
+    case 'flood_start': return `The attacker fires ${e.count} forged replies at port ${e.port}${verifyQ?' again':''}, each claiming to come from the resolver.`;
     case 'spoofed_reply':
-      if(s.spoofIgnored) return {a:'client',t:`Spoofed TXID ${e.txid}: ignored, a reply was already accepted`,c:'client/stub.py · _on_response() (response is not None)'};
-      return e.txid_match
-        ? {a:'client',t:`Spoofed TXID ${e.txid} MATCHES the pending TXID. Client accepts the forged answer ${e.answer_ip}.`,c:'client/stub.py · _on_response() → self.response = msg',cls:'hot'}
-        : {a:'client',t:`Spoofed TXID ${e.txid} ≠ ${e.expected_txid}. Client counts a wrong reply (${s.wrong}/${s.maxWrong}).`,c:'client/stub.py · _on_response() → wrong_count += 1'};
-    case 'resolver_reply': return {a:'resolver',t:`Real resolver answers ${e.answer_ip} (TXID ${e.txid}). It is in flight and arrives after ${cfg.rtt_ms} ms, so the spoofs usually win the race.`,c:'resolver/resolver.py · MockResolver._on_query() · fabric.py RealFabric.send() (RTT delay)'};
-    case 'cache_write': return e.poisoned
-        ? {a:'cache',t:`Client caches ${e.qname} → ${e.ip} (TTL ${e.ttl}s). CACHE POISONED.`,c:'client/cache.py · DnsCache.put()',cls:'hot'}
-        : {a:'cache',t:`Client caches ${e.qname} → ${e.ip}`,c:'client/cache.py · DnsCache.put()'};
-    case 'cache_write_withheld': return {a:'defense',t:`Mitigator vetoes the cache write for ${e.ip}: “don’t cache until verified”. The cache stays clean.`,c:'defense/mitigator.py · dont_cache_until_verified() → False',cls:'good'};
-    case 'detector_tripped': return {a:'defense',t:`DETECTOR TRIPPED: ${e.reason}`,c:(String(e.reason).startsWith('port')?'defense/detector.py · Detector._check_port_reservation() → _trip()':'defense/detector.py · Detector._on_traffic() → _trip()'),cls:'good'};
-    case 'verify_start': return {a:'defense',t:`Under attack: the answer ${e.candidate} is checked with ${e.lookups} independent repeat lookups`,c:'defense/mitigator.py · Mitigator.verify_answer() → ClientStub.resolve_uncached()'};
-    case 'verify_result': return e.verified_ip
-        ? {a:'defense',t:`Verification agreed on ${e.verified_ip} (repeats: ${e.answers.map(x=>x||'no answer').join(', ')})`,c:'defense/mitigator.py · Mitigator.verify_answer()',cls:e.verified_ip===ip.attacker?'hot':'good'}
-        : {a:'defense',t:`Verification failed (repeats: ${e.answers.map(x=>x||'no answer').join(', ')}). The answer ${e.candidate} is rejected.`,c:'defense/mitigator.py · Mitigator.verify_answer() → None',cls:'good'};
-    case 'lookup_rejected': return {a:'client',t:`Lookup #${e.attempt} rejected: the forged answer ${e.candidate} is not used or cached`,c:'client/stub.py · ClientStub.resolve() → LookupRejected',cls:'good'};
-    case 'lookups_skipped': return {a:'sys',t:`Lookups #${e.first}–#${e.last} (${fmtN(e.count)} lookups, ${fmtN(e.guesses)} spoofed guesses) all missed. Not replayed individually.`,c:'viz/trace.py · Recorder (detail="ends")'};
-    case 'later_visit_start': return {a:'client',t:`Attack over. Later, the victim visits ${cfg.target} again${e.from_cache?' (answer is in the cache)':' (nothing cached, so it asks the resolver)'}`,c:'harness/runner.py · _run_attack() → ClientStub.resolve()'};
-    case 'later_visit_end': return e.ip===ip.attacker
-        ? {a:'client',t:`Later visit goes to ${e.ip}: the attacker's server`,c:'client/stub.py · ClientStub.resolve()',cls:'hot'}
-        : e.ip ? {a:'client',t:`Later visit goes to ${e.ip}: the real bank`,c:'client/stub.py · ClientStub.resolve()',cls:'good'}
-        : {a:'client',t:`Later visit failed (${e.error})`,c:'client/stub.py · ClientStub.resolve()'};
+      if(s.spoofIgnored) return `A forged reply (TXID ${e.txid}) arrives too late: the client already accepted an answer.`;
+      if(e.txid_match) return `Forged reply TXID ${e.txid} matches. The client accepts the attacker's address ${e.answer_ip}.`;
+      return `Forged reply TXID ${e.txid} is wrong. ${s.wrong} of ${mw} wrong so far.`;
+    case 'resolver_reply': return `The real resolver answers ${e.answer_ip}, but that reply needs a full round trip (${c.rtt_ms} ms) and arrives after the burst.`;
     case 'lookup_end':
-      if(e.ip===s.ips.attacker) return {a:'client',t:`Lookup #${e.attempt} resolved to ${e.ip} (the attacker’s IP). A forgery won the race.`,c:'client/stub.py · ClientStub.resolve() returns',cls:'hot'};
-      if(e.ip) return {a:'client',t:`Lookup #${e.attempt} resolved legitimately to ${e.ip}`,c:'client/stub.py · ClientStub.resolve() returns'};
-      if(e.error==='rejected') return {a:'client',t:`Lookup #${e.attempt} ended without an answer: the forgery was rejected`,c:'client/stub.py · ClientStub.resolve() → LookupRejected',cls:'good'};
-      return {a:'client',t:`Lookup #${e.attempt} aborted: ${s.maxWrong} wrong TXIDs, no guess landed. The attacker retries.`,c:'client/stub.py · ClientStub._query_once() → wrong_count reached max_wrong'};
-    case 'verdict': return {a:'sys',t:`${e.verdict} · ${e.attempts} lookups, ${e.guesses} guesses · cache holds ${e.final_ip||'nothing'}`,c:'harness/runner.py · _run_attack() verdict',cls:e.verdict==='CACHE POISONED'?'hot':'good'};
+      if(e.error==='rejected') return `Lookup #${fmt(e.attempt)} ends with no answer: the forged one was refused.`;
+      if(e.ip && e.ip===ip.attacker) return `Lookup #${fmt(e.attempt)} returned the attacker's address.`;
+      if(e.ip) return `Lookup #${fmt(e.attempt)} returned the real address.`;
+      return `Lookup #${fmt(e.attempt)} failed: ${mw} wrong guesses, so the client gave up. The malware just triggers another one.`;
+    case 'lookups_skipped': return `Lookups #${fmt(e.first)} to #${fmt(e.last)} all missed: ${fmt(e.count)} lookups and ${fmt(e.guesses)} forged replies, summarised here.`;
+    case 'verify_start': return `Under attack, the answer ${e.candidate} is not trusted yet. The client repeats the lookup ${e.lookups} times to check it.`;
+    case 'verify_result': return e.verified_ip
+      ? `The repeat lookups agree on ${e.verified_ip}, so that answer is trusted.`
+      : `The repeat lookups do not agree with ${e.candidate}, so it is rejected.`;
+    case 'lookup_rejected': return `The forged answer ${e.candidate} is neither used nor cached.`;
+    case 'cache_write': return e.poisoned
+      ? `The client caches ${e.qname} → ${e.ip}. The cache is poisoned.`
+      : `The client caches the real address ${e.ip}.`;
+    case 'cache_write_withheld': return `The answer ${e.ip} is not cached because it was not verified.`;
+    case 'later_visit_start': return e.from_cache
+      ? `Later, the victim visits ${c.target}. The answer comes straight from the cache.`
+      : `Later, the attack is over and the victim visits ${c.target}. Nothing is cached, so it asks the resolver.`;
+    case 'later_visit_end': return e.ip===ip.attacker
+      ? `The victim is sent to ${e.ip}, the attacker's server.`
+      : e.ip ? `The victim reaches the real bank at ${e.ip}.` : 'The later visit got no answer.';
+    case 'verdict': return verdictSentence(e, s);
   }
   return null;
 }
-const fmtN = n => Number(n).toLocaleString('en-US');
-const ACTOR = {client:'Client',resolver:'Resolver',attacker:'Attacker',defense:'Defense',cache:'Cache',sys:'System'};
 
-/* ---------- packet animation ---------- */
-const NODE = {client:[180,180], resolver:[580,70], attacker:[580,290], hub:[380,180]};
-const COL = {query:'var(--client)', real:'var(--resolver)', spoof:'var(--attacker)'};
-function fly(path, color, label, ms){
-  const layer=$('layer'), g=document.createElementNS('http://www.w3.org/2000/svg','g');
-  g.innerHTML=`<circle r="7" fill="${color}"/><text y="-11" text-anchor="middle" font-size="10" fill="${color}" font-weight="600">${label}</text>`;
-  layer.appendChild(g);
-  const kf=path.map(p=>({transform:`translate(${p[0]}px,${p[1]}px)`}));
-  const a=g.animate(kf,{duration:ms,easing:'linear',fill:'forwards'});
-  a.onfinish=()=>{g.remove(); flash(path.at(-1))};
-}
-function flash(pt){ // hub passes through the detector; destination node flashes
-  const id = pt[0]<200?'n-client':pt[0]>500&&pt[1]<150?'n-resolver':pt[0]>500?'n-attacker':null;
-  if(id){const n=$(id); n.classList.remove('flash'); void n.getBBox(); n.classList.add('flash');}
-}
-function animate(e, ms){
-  if(ms<40) return;
-  const [C,R,A,H]=[NODE.client,NODE.resolver,NODE.attacker,NODE.hub];
-  if(e.type==='query') fly([C,H,R], COL.query, 'Q '+e.txid, ms*2.2);
-  else if(e.type==='resolver_reply') fly([R,H,C], COL.real, 'real '+e.txid, Math.max(ms*6, S.cfg.rtt_ms*30));
-  else if(e.type==='spoofed_reply') fly([A,H,C], COL.spoof, 'spoof '+e.txid, ms*1.6);
-  if(S.cfg&&S.cfg.defense_on && ['query','spoofed_reply','resolver_reply'].includes(e.type)){
-    const d=$('n-defense'); d.classList.remove('flash'); void d.getBBox(); d.classList.add('flash');
+function verdictSentence(v, s){
+  const t = (s.cfg||{}).target;
+  switch(v.verdict){
+    case 'CACHE POISONED': return v.defense_bypassed
+      ? `The forgery also won every verification lookup, so ${t} stays pointed at the attacker.`
+      : `After ${fmt(v.attempts)} lookups and ${fmt(v.guesses)} forged replies, every visit to ${t} goes to the attacker until the entry expires.`;
+    case 'ATTACK BLOCKED': return v.rejected
+      ? `A forged reply won the race, but verification rejected it. The cache holds the real address ${v.final_ip}.`
+      : 'A forged reply won the race, but it was kept out of the cache.';
+    case 'INCONCLUSIVE': return `No guess landed within ${fmt(v.attempts)} lookups.`;
+    default: return 'The real reply won the race.';
   }
 }
 
+/* ---------- event log line: plain text plus the code that produced it ---------- */
+function logLine(e, s){
+  const t = caption(e, s);
+  const code = {
+    start:'harness/runner.py · simulate()',
+    ports_reserved:'attacker/malware.py · MalwareAgent.reserve_ports()',
+    detector_tripped: String(e.reason).startsWith('port') ? 'defense/detector.py · Detector._check_port_reservation()' : 'defense/detector.py · Detector._on_traffic()',
+    lookup_start:'attacker/malware.py · MalwareAgent.trigger() → ClientStub.resolve()',
+    cache_flush:'harness/runner.py · _GuardedCache.flush()',
+    query: e.purpose==='verify' ? 'client/stub.py · ClientStub.resolve_uncached() → _query_once()' : 'client/stub.py · ClientStub._query_once()',
+    client_pending:'client/stub.py · pending_txid, max_wrong',
+    flood_start:'harness/runner.py · send_flood() → attacker/attacker.py · OffPathAttacker.flood()',
+    spoofed_reply:'client/stub.py · ClientStub._on_response()',
+    resolver_reply:'resolver/resolver.py · MockResolver._on_query() · fabric/fabric.py · RealFabric.send()',
+    lookup_end:'client/stub.py · ClientStub.resolve()',
+    lookups_skipped:'viz/trace.py · Recorder (detail="ends")',
+    verify_start:'defense/mitigator.py · Mitigator.verify_answer()',
+    verify_result:'defense/mitigator.py · Mitigator.verify_answer()',
+    lookup_rejected:'client/stub.py · ClientStub.resolve() → LookupRejected',
+    cache_write:'client/cache.py · DnsCache.put()',
+    cache_write_withheld:'defense/mitigator.py · Mitigator.dont_cache_until_verified()',
+    later_visit_start:'harness/runner.py · _run_attack() → ClientStub.resolve()',
+    later_visit_end:'client/stub.py · ClientStub.resolve()',
+    verdict:'harness/runner.py · _run_attack()'
+  }[e.type];
+  if(!t) return null;
+  const ip = s.ips || {};
+  let cls = '';
+  if((e.type==='spoofed_reply' && e.txid_match && !s.spoofIgnored) || (e.type==='cache_write' && e.poisoned)
+     || (e.type==='verdict' && e.verdict==='CACHE POISONED') || (e.type==='later_visit_end' && e.ip===ip.attacker)) cls='hot';
+  if(['detector_tripped','lookup_rejected','cache_write_withheld'].includes(e.type) || (e.type==='verify_result' && !e.verified_ip)
+     || (e.type==='verdict' && e.verdict==='ATTACK BLOCKED') || (e.type==='later_visit_end' && e.ip && e.ip!==ip.attacker && s.cfg && s.cfg.defense_on)) cls='good';
+  return {t, code: code || e.type, cls};
+}
+
 /* ---------- rendering ---------- */
-function renderState(){
-  const s=S;
-  $('s-look').textContent=s.lookups; $('s-guess').textContent=s.guesses;
-  $('s-wrong').textContent = s.maxWrong ? `${s.wrong} / ${s.maxWrong}` : '–';
-  $('s-odds').textContent = s.cfg && s.maxWrong ? (s.maxWrong/s.cfg.txid_space*100).toFixed(s.cfg.txid_space>1000?3:1)+'%' : '–';
-  const g=$('grid'); const have=g.children.length;
-  if(have>s.hist.length){ g.innerHTML=''; }
-  for(let i=g.children.length;i<s.hist.length;i++){ const c=document.createElement('i'); if(s.hist[i]) c.className='hit'; c.title='lookup #'+(i+1); g.appendChild(c); }
-  g.scrollTop=g.scrollHeight;
-  // client / attacker boxes
-  $('c-line').textContent = s.expected!==null && s.flood ? `waiting · TXID ${s.expected}` : (s.accepted?'accepted a reply': s.lookups?`lookup #${s.lookups}`:'idle');
-  $('a-line').textContent = s.ports ? `${s.ports.reserved.toLocaleString()} ports reserved` : 'idle';
-  $('a-line2').textContent = s.flood ? 'flooding spoofed replies…' : (s.lookups?`${s.guesses} guesses sent`:' ');
-  // cache
-  const k=s.cache;
-  $('k-line1').textContent = k ? `${k.ip}` : (s.withheld? 'write withheld' : 'empty');
-  $('k-line2').textContent = k ? (k.poisoned?'POISONED':'legit') : ' ';
-  $('n-cache').querySelector('rect').style.stroke = k&&k.poisoned ? 'var(--bad)' : 'var(--cache)';
-  $('cachebox').innerHTML = k ? `www.bank.example → <b style="color:${k.poisoned?'var(--bad)':'var(--ok)'}">${k.ip}</b> (ttl ${k.ttl}s)${k.poisoned?' ← attacker':''}`
-      : s.withheld ? `<span style="color:var(--ok)">empty: write withheld by Mitigator (${s.withheld})</span>` : 'empty';
-  // defense
-  const on = s.cfg && s.cfg.defense_on;
-  $('d-state').textContent = !on?'disabled':s.tripped?'TRIPPED':'quiet';
-  $('d-state').style.color = s.tripped?'var(--ok)':'inherit';
-  $('d-line').textContent = !on?'off': s.tripped?'ATTACK DETECTED':'watching traffic';
-  $('n-defense').querySelector('rect').style.opacity = on?1:.35;
-  $('d-reason').textContent = s.tripped||'';
-  $('d-with').textContent = s.withheld;
-  if(s.ports){ const pct=s.ports.reserved/s.ports.total*100; $('p-txt').textContent=`${s.ports.reserved.toLocaleString()} / ${s.ports.total.toLocaleString()}`; $('p-bar').style.width=pct+'%'; }
-  else { $('p-txt').textContent='–'; $('p-bar').style.width='0'; }
-  // banner
-  const b=$('banner'), v=s.verdict;
-  if(v){
-    const bad=v.verdict==='CACHE POISONED';
-    b.className=bad?'bad':v.verdict==='ATTACK BLOCKED'?'ok':'neutral';
-    const n=x=>Number(x).toLocaleString('en-US');
-    b.innerHTML=`${v.verdict}<small>${bad?`After ${n(v.attempts)} lookups (${n(v.guesses)} spoofed guesses) a forged reply landed and the cache now points www.bank.example at ${v.final_ip}.${v.defense_bypassed?' The forgery also won every verification lookup, so the defense was bypassed.':''}`
-      : v.verdict==='ATTACK BLOCKED'?(v.rejected?`A forged reply won the race after ${n(v.attempts)} lookups, but failed verification and was neither used nor cached. Later visit went to ${v.later_ip||'nowhere'}. Detector: ${v.detector_reason}.`:`A forged reply won the race, but the Mitigator kept it out of the cache. Detector: ${v.detector_reason}.`)
-      : v.verdict==='ATTACK FAILED'?'The legitimate reply won the race.'
-      : `No guess landed within ${n(v.attempts)} lookups.`}</small>`;
-  } else { b.className=''; b.innerHTML=''; }
-  $('pos').textContent=`${pos} / ${EV.length}`; $('scrub').value=pos;
+function setText(id, t){ const el=$(id); if(el.textContent!==t) el.textContent=t; }
+function nodeClass(id, cls){ $(id).setAttribute('class', 'node ' + cls); }
+
+function outcomeLabel(v){
+  if(!v) return null;
+  if(v.verdict==='CACHE POISONED') return {t:'Cache poisoned', cls:'out-bad'};
+  if(v.verdict==='ATTACK BLOCKED') return {t: v.rejected ? 'Forged answer rejected' : 'Forged answer withheld', cls:'out-good'};
+  if(v.verdict==='INCONCLUSIVE') return {t:'No guess landed', cls:''};
+  return {t:'Real reply won', cls:''};
 }
-function logRow(e, s){
-  const d=describe(e,s); if(!d) return null;
-  const r=document.createElement('div'); r.className='lr '+(d.cls||'');
-  r.innerHTML=`<span class="mono" style="color:var(--muted)">${e.attempt??e.t_ms.toFixed(0)+'ms'}</span><span class="tag t-${d.a}">${ACTOR[d.a]}</span><span>${d.t}</span><span class="code">${d.c}</span>`;
-  return r;
+
+function render(){
+  const s = S, c = s.cfg, ip = s.ips || {}, v = s.verdict;
+  const summary = TRACE && TRACE.summary;
+
+  // status bar
+  const st = $('status');
+  let state = 'Idle', cls = '';
+  if(polling) state = polling;
+  else if(v){
+    if(v.verdict==='CACHE POISONED'){ state=`Cache poisoned: ${c.target} → ${v.final_ip} (attacker)`; cls='bad'; }
+    else if(v.verdict==='ATTACK BLOCKED'){ state='Attack blocked'; cls='good'; }
+    else state=v.verdict;
+  } else if(c){
+    state = s.phase==='later' ? 'After the attack · later visit' : s.lookups ? `Running · lookup ${fmt(s.lookups)}` : 'Running';
+  }
+  st.className = cls; setText('st-state', state);
+  setText('st-ctx', c ? `defense ${c.defense_on?'on':'off'} · ${TRACE.mode==='full'?'full 16-bit':'scaled demo'}` : '');
+
+  // step rail
+  const out = s.step===4 && summary ? outcomeLabel(summary) : null;
+  setText('step4-lbl', out ? out.t : 'Poisoned or rejected');
+  setText('step2-lbl', c ? `Victim looks up ${c.target}` : 'Victim looks up the bank');
+  document.querySelectorAll('#rail button').forEach(b=>{
+    const n = +b.dataset.step;
+    b.className = n < s.step ? 'done' : n === s.step ? (n===4 && out && out.cls ? out.cls : 'current') : '';
+  });
+
+  // diagram
+  const on = c && c.defense_on;
+  setText('m-line', s.ports ? `holds ${fmt(s.ports.reserved)} of ${fmt(s.ports.total)} ports` : 'idle');
+  setText('c-line', !c ? 'idle' : s.expected!==null && s.flood ? `port ${c.source_port} · waits for TXID ${s.expected}` : `port ${c.source_port}`);
+  setText('r-ip', ip.resolver || ' ');
+  setText('r-ans', ip.legit ? `real answer ${ip.legit}` : ' ');
+  setText('a-ip', ip.attacker || ' ');
+  setText('a-line', s.maxWrong ? `bursts of ${s.maxWrong} guesses` : ' ');
+  const dWord = !on ? 'off' : s.verifying ? 'verifying' : s.tripped ? 'alarm raised' : 'watching';
+  setText('d-title', `Defense: ${dWord}`);
+  setText('d-line', !on ? 'not active on this run' : s.verifying ? `checking ${s.verifying.candidate} with ${s.verifying.lookups} repeat lookups` : 'detector + verification');
+  $('d-title').setAttribute('class', 't-h ' + (s.tripped && on ? 'green' : 'accent'));
+  const k = s.cache;
+  setText('k-line', k ? `${c.target} → ${k.ip}` : c ? `${c.target} → (empty)` : '(empty)');
+  $('k-line').setAttribute('class', 't-m ' + (k ? (k.poisoned ? 'red' : 'green') : ''));
+  setText('k-note', k ? (k.poisoned ? "attacker's IP" : 'real IP') : s.cacheNote || ' ');
+  nodeClass('n-defense', on ? (s.tripped ? 'good' : '') : 'off');
+  nodeClass('n-cache', k ? (k.poisoned ? 'bad' : 'good') : '');
+  nodeClass('n-client', s.flood ? 'active' : '');
+
+  // right column
+  const mw = s.maxWrong || 0;
+  const boxes = $('boxes');
+  if(boxes.children.length !== mw){ boxes.innerHTML = ''; for(let i=0;i<mw;i++) boxes.appendChild(document.createElement('i')); }
+  [...boxes.children].forEach((b,i)=> b.className = i < s.wrong ? 'on' : '');
+  setText('v-wrong', mw ? `${s.wrong} of ${mw}` : '–');
+  setText('v-look', fmt(s.lookups)); setText('v-guess', fmt(s.guesses)); setText('v-rej', fmt(s.rejected));
+  if(s.ports){
+    $('p-bar').style.width = (s.ports.reserved / s.ports.total * 100) + '%';
+    setText('p-held', `${fmt(s.ports.reserved)} of ${fmt(s.ports.total)}`); setText('p-free', `${fmt(s.ports.free)} free`);
+  } else { $('p-bar').style.width = '0'; setText('p-held', '–'); setText('p-free', ''); }
+  const ds = $('d-state');
+  ds.textContent = !c ? '–' : !on ? 'Off' : s.verifying ? 'Verifying' : s.tripped ? 'Alarm raised' : 'Watching';
+  ds.className = !on ? 'c-muted' : s.tripped ? 'c-good' : 'c-accent';
+  setText('d-note', !c ? '' : !on ? 'No detector or verification on this run.'
+    : s.verifying ? `Checking ${s.verifying.candidate} with ${s.verifying.lookups} independent repeat lookups.`
+    : s.tripped ? s.tripped
+    : `Will raise an alarm on a port grab or ${c.wrong_txid_threshold}+ wrong replies.`);
+  const cl = $('cache-line');
+  cl.textContent = !c ? '–' : `${c.target} → ${k ? k.ip : '(empty)'}`;
+  cl.className = 'mono ' + (k ? (k.poisoned ? 'c-bad' : 'c-good') : 'c-muted');
+  setText('cache-note', k ? (k.poisoned ? "the attacker's IP" : 'the real IP') : s.cacheNote);
+
+  // footer and position
+  setText('honesty', !c ? 'No run yet. Every number on this page comes from a recorded simulation run.'
+    : TRACE.mode==='full'
+      ? `Full 16-bit run: ${fmt(c.txid_space)} possible TXIDs, as in real DNS. Times are simulated, not real network time.`
+      : `Scaled demo: ${fmt(c.txid_space)} possible TXIDs. Real DNS uses ${fmt(c.real_txid_space)}.`);
+  setText('pos', `${fmt(pos)} / ${fmt(EV.length)}`); $('scrub').value = pos;
+  renderGrid();
 }
-function showNow(e){
-  const d=describe(e,S); if(!d) return;
-  $('now').textContent=d.t; $('nowcode').textContent=d.c;
+
+function renderGrid(){
+  const g = $('grid'), h = S.hist;
+  if(g.children.length > h.length) g.innerHTML = '';
+  for(let i=g.children.length; i<h.length; i++){
+    const x = h[i];
+    let el;
+    if(typeof x === 'object'){ el = document.createElement('span'); el.textContent = `… ${fmt(x.skip)} skipped …`; }
+    else { el = document.createElement('i'); if(x!=='miss') el.className = x; }
+    g.appendChild(el);
+  }
 }
-function pushLog(e){
-  const r=logRow(e,S); if(!r) return;
-  const L=$('log'); const stick=L.scrollTop+L.clientHeight>=L.scrollHeight-30;
-  L.appendChild(r); while(L.children.length>400) L.firstChild.remove();
-  if(stick) L.scrollTop=L.scrollHeight;
+
+function renderParams(){
+  const c = TRACE.events[0].config, ip = TRACE.events[0].ips;
+  const rows = [
+    ['Mode', TRACE.mode==='full' ? 'full 16-bit' : 'scaled demo'],
+    ['TXID space', fmt(c.txid_space)], ['Real TXID space', fmt(c.real_txid_space)],
+    ['Wrong replies before the client gives up', c.max_wrong], ['Client source port', c.source_port],
+    ['Round trip to resolver', `${c.rtt_ms} ms`], ['Attacker bandwidth', `${fmt(c.attacker_pps)} packets/s`],
+    ['Lookup cap', fmt(c.max_attempts)], ['Defense', c.defense_on ? 'on' : 'off']];
+  if(c.defense_on) rows.push(['Wrong-reply alarm threshold', c.wrong_txid_threshold], ['Verification lookups', c.verify_lookups]);
+  rows.push(['Resolver', ip.resolver], ['Real answer', ip.legit], ['Attacker', ip.attacker], ['Client', ip.client]);
+  $('params').innerHTML = rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+  const per = c.max_wrong / c.txid_space, real = c.max_wrong / c.real_txid_space;
+  let t = `Each lookup the attacker lands ${c.max_wrong} guesses out of ${fmt(c.txid_space)} possible TXIDs, so ${pct(c.max_wrong, c.txid_space)} of lookups are poisoned: about ${fmt(Math.round(1/per))} lookups on average (this run: ${fmt(TRACE.summary.attempts)}).`;
+  if(c.txid_space !== c.real_txid_space) t += ` With the real ${fmt(c.real_txid_space)} TXIDs it is ${pct(c.max_wrong, c.real_txid_space)}, about ${fmt(Math.round(1/real))} lookups.`;
+  if(c.defense_on) t += ` With verification on, a forgery must also win ${c.verify_lookups} more races in a row.`;
+  $('odds').textContent = t;
+}
+
+/* ---------- packet animation: small squares moving along the wires ---------- */
+const PATH = {
+  query: [[450,214],[792,121]],
+  real:  [[796,176],[456,236]],
+  spoof: [[796,452],[456,264]],
+  signal: (()=>{ const p=[], P=[[450,124],[640,130],[640,470],[796,494]];
+    for(let i=0;i<=16;i++){ const t=i/16, u=1-t;
+      p.push([u*u*u*P[0][0]+3*u*u*t*P[1][0]+3*u*t*t*P[2][0]+t*t*t*P[3][0], u*u*u*P[0][1]+3*u*u*t*P[1][1]+3*u*t*t*P[2][1]+t*t*t*P[3][1]]); }
+    return p; })()
+};
+function fly(path, color, ms){
+  const g = document.createElementNS('http://www.w3.org/2000/svg','rect');
+  g.setAttribute('x', -8); g.setAttribute('y', -8); g.setAttribute('width', 16); g.setAttribute('height', 16);
+  g.setAttribute('fill', color);
+  $('layer').appendChild(g);
+  const a = g.animate(path.map(p=>({transform:`translate(${p[0]}px,${p[1]}px)`})), {duration:ms, easing:'linear', fill:'forwards'});
+  a.onfinish = () => g.remove();
+}
+function animate(e, ms){
+  if(ms < 40 || document.hidden) return;
+  if(e.type==='query') fly(PATH.query, 'var(--ink)', Math.min(ms*0.9, 1100));
+  else if(e.type==='resolver_reply') fly(PATH.real, 'var(--muted)', Math.max(ms*3, 1600));
+  else if(e.type==='spoofed_reply') fly(PATH.spoof, 'var(--red)', Math.max(250, Math.min(ms*1.6, 650)));
+  else if(e.type==='flood_start') fly(PATH.signal, 'var(--red)', Math.min(ms*0.9, 900));
+}
+
+/* ---------- demo pacing: about 25 s, slow first and final lookups ---------- */
+const DEMO_MS = {start:700, ports_reserved:2800, lookup_start:900, cache_flush:60, query:900, detector_tripped:2200,
+  client_pending:800, flood_start:900, spoofed_reply:320, resolver_reply:900, lookup_end:900, lookups_skipped:2600,
+  verify_start:1600, verify_result:1800, lookup_rejected:1500, cache_write:2000, cache_write_withheld:1800,
+  later_visit_start:1600, later_visit_end:2000, verdict:0};
+const VERIFY_MS = {query:450, client_pending:250, flood_start:400, spoofed_reply:180, resolver_reply:400};
+const MIDDLE_MS = 5000, DEMO_TARGET_MS = 27000;
+
+function buildPlan(){
+  const final = Math.max(0, ...EV.filter(e=>e.type==='lookup_start' && e.phase==='attack').map(e=>e.attempt));
+  const isMiddle = e => e.phase==='attack' && e.attempt>=2 && e.attempt<final;
+  const nMiddle = EV.filter(isMiddle).length;
+  let inVerify = false, fixed = 0;
+  const raw = EV.map(e=>{
+    if(e.type==='verify_start') inVerify = true;
+    const d = inVerify && VERIFY_MS[e.type]!==undefined ? VERIFY_MS[e.type] : (DEMO_MS[e.type] ?? 500);
+    if(e.type==='verify_result') inVerify = false;
+    if(!isMiddle(e)) fixed += d;
+    return d;
+  });
+  const budget = DEMO_TARGET_MS - (nMiddle ? MIDDLE_MS : 0);
+  const f = Math.min(1, budget / Math.max(fixed, 1));
+  PLAN = EV.map((e,i)=> isMiddle(e) ? MIDDLE_MS / nMiddle : raw[i] * f);
+  PLAN.final = final; PLAN.isMiddle = isMiddle;
+}
+function buildJumps(){
+  const find = pred => EV.findIndex(pred);
+  let four = find(e=>e.phase==='attack' && ['verify_start','lookup_rejected','cache_write','cache_write_withheld'].includes(e.type));
+  if(four < 0) four = find(e=>e.type==='later_visit_start');
+  if(four < 0) four = EV.length - 1;
+  JUMPS = {1: find(e=>e.type==='ports_reserved'), 2: find(e=>e.type==='lookup_start'), 3: find(e=>e.type==='flood_start'), 4: four};
 }
 
 /* ---------- playback ---------- */
+function show(e, ms, live){
+  let t = caption(e, S);
+  if(live && playMode==='demo' && PLAN && PLAN.isMiddle(e))
+    t = `Lookups 2 to ${fmt(PLAN.final-1)} all miss: each time the client gives up after ${S.maxWrong} wrong replies and the malware triggers the next. Now at lookup ${fmt(S.lookups)}.`;
+  if(t) $('caption').textContent = t;
+  pushLog(e);
+  if(live) animate(e, ms);
+  render();
+}
+function pushLog(e){
+  const d = logLine(e, S); if(!d) return;
+  const r = document.createElement('div'); r.className = 'lr ' + d.cls;
+  const n = document.createElement('span'); n.className = 'n mono'; n.textContent = e.attempt ? '#' + e.attempt : '';
+  const t = document.createElement('span'); t.textContent = d.t;
+  const c = document.createElement('span'); c.className = 'code mono'; c.textContent = d.code;
+  r.append(n, t, c);
+  const L = $('log'), stick = L.scrollTop + L.clientHeight >= L.scrollHeight - 30;
+  L.appendChild(r); while(L.children.length > 400) L.firstChild.remove();
+  if(stick) L.scrollTop = L.scrollHeight;
+}
 function stepForward(ms){
-  if(pos>=EV.length){ pause(); return false; }
-  const e=EV[pos]; pos++;
-  apply(e,S);
-  pushLog(e); showNow(e); animate(e,ms); renderState();
+  if(pos >= EV.length){ pause(); return false; }
+  const e = EV[pos++]; apply(e, S); show(e, ms, true);
   return true;
 }
 function seek(n){
-  pause(); S=fresh(); $('log').innerHTML=''; $('layer').innerHTML=''; $('grid').innerHTML='';
-  pos=0; const start=Math.max(0,n-60);
-  for(let i=0;i<n;i++){ const e=EV[i]; apply(e,S); pos=i+1; if(i>=start) pushLog(e); }
-  if(n>0) showNow(EV[n-1]); else {$('now').textContent='Ready. Press Play.'; $('nowcode').textContent='';}
-  $('log').scrollTop=$('log').scrollHeight; renderState();
+  const wasPlaying = !!timer; pause();
+  S = fresh(); $('log').innerHTML = ''; $('layer').innerHTML = ''; $('grid').innerHTML = '';
+  const from = Math.max(0, n - 80);
+  for(pos=0; pos<n; pos++){ apply(EV[pos], S); if(pos >= from) pushLog(EV[pos]); }
+  const last = n ? caption(EV[n-1], S) : null;
+  $('caption').textContent = last || (n ? $('caption').textContent : 'Ready. Press Play.');
+  $('log').scrollTop = $('log').scrollHeight;
+  render();
+  return wasPlaying;
 }
 function play(){
-  if(timer) return; if(pos>=EV.length) seek(0);
-  $('b-play').textContent='⏸ Pause';
-  const tick=()=>{
-    const ms=SPEEDS[$('speed').value];
-    const burst = ms<=8 ? 12 : ms<=25 ? 3 : 1;
-    for(let i=0;i<burst;i++){ if(!stepForward(ms)) return; }
-    timer=setTimeout(tick, Math.max(ms,1));
+  if(timer || !EV.length) return;
+  if(pos >= EV.length) seek(0);
+  $('b-play').textContent = 'Pause';
+  const tick = () => {
+    if(playMode === 'demo'){
+      let acc = 0;
+      do { const d = PLAN[pos]; if(!stepForward(d)) return; acc += d; } while(acc < 16 && pos < EV.length);
+      timer = setTimeout(tick, acc);
+    } else {
+      const ms = SPEEDS[$('speed').value], burst = ms <= 10 ? 12 : ms <= 30 ? 3 : 1;
+      for(let i=0;i<burst;i++){ if(!stepForward(ms)) return; }
+      timer = setTimeout(tick, Math.max(ms, 1));
+    }
   };
-  timer=setTimeout(tick,0);
+  timer = setTimeout(tick, 0);
 }
-function pause(){ clearTimeout(timer); timer=null; $('b-play').textContent='▶ Play'; }
-function nextLookup(){ pause(); let i=pos; while(i<EV.length && EV[i].type!=='lookup_end' && EV[i].type!=='verdict') i++; seek(Math.min(EV.length,i+1)); }
+function pause(){ clearTimeout(timer); timer = null; $('b-play').textContent = 'Play'; }
+function jump(step){ if(!JUMPS || JUMPS[step] < 0) return; seek(JUMPS[step]); play(); }
+function nextLookup(){
+  let i = pos;
+  while(i < EV.length && !['lookup_end','lookups_skipped','verdict'].includes(EV[i].type)) i++;
+  seek(Math.min(EV.length, i + 1));
+}
+function setControls(enabled){
+  ['b-restart','b-back','b-play','b-step','b-next','b-end','scrub'].forEach(id=> $(id).disabled = !enabled);
+  document.querySelectorAll('[data-jump]').forEach(b=> b.disabled = !enabled);
+}
 
-function setTrace(t){
-  TRACE=t; EV=t.events; $('scrub').max=EV.length; $('scrub').disabled=false;
-  for(const id of ['b-reset','b-back','b-play','b-step','b-next','b-end']) $(id).disabled=false;
-  seek(0);
-}
-async function runSim(){
-  pause(); $('run').disabled=true; $('status').textContent='running the real code…';
-  const q=new URLSearchParams({defense:$('defense').checked?1:0, mode:$('mode').value});
-  // Full 16-bit runs take seconds; show the live lookup and guess counts meanwhile.
-  const poll = q.get('mode')==='full' ? setInterval(async()=>{
-    try{ const p=await (await fetch('/api/progress')).json();
-      if(p.running) $('status').textContent=`full 16-bit search: ${fmtN(p.lookups)} lookups, ${fmtN(p.guesses)} guesses, ${p.elapsed_s} s`; }catch(e){}
-  }, 300) : null;
+/* ---------- runs ---------- */
+let runToken = 0;
+async function runSim(defense){
+  const token = ++runToken;
+  pause(); EV = []; TRACE = null; PLAN = null; S = fresh(); pos = 0;
+  $('log').innerHTML = ''; $('layer').innerHTML = ''; $('grid').innerHTML = ''; setControls(false);
+  $('run-off').setAttribute('aria-pressed', String(!defense)); $('run-on').setAttribute('aria-pressed', String(defense));
+  $('run-off').disabled = $('run-on').disabled = true;
+  const full = runMode === 'full';
+  polling = 'Running the simulation…';
+  $('caption').textContent = full ? 'Searching the full TXID space. This takes a few seconds; the counts below are live.' : 'Running the simulation code…';
+  render();
+  let poll = null;
+  if(full) poll = setInterval(async ()=>{
+    try{
+      const p = await (await fetch('/api/progress')).json();
+      if(p.running && token === runToken){
+        polling = `Searching ${DEFAULTS ? fmt(DEFAULTS.full_txid_space) + ' ' : ''}TXIDs · ${fmt(p.lookups)} lookups · ${fmt(p.guesses)} guesses · ${p.elapsed_s} s`;
+        render();
+      }
+    }catch(err){}
+  }, 300);
   try{
-    const r=await fetch('/api/run?'+q); if(!r.ok) throw new Error(r.status);
-    const t=await r.json(); t.params=Object.fromEntries(q); setTrace(t);
-    $('status').textContent=`${EV.length} events recorded`+(t.mode==='full'?` (${fmtN(t.summary.attempts)} lookups; middle lookups summarised)`:'');
-    play();
-  }catch(err){ $('status').textContent='could not reach the server (run: python -m viz.server)'; }
-  if(poll) clearInterval(poll);
-  $('run').disabled=false;
+    const r = await fetch('/api/run?' + new URLSearchParams({defense: defense ? 1 : 0, mode: runMode}));
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const t = await r.json();
+    if(token !== runToken) return;
+    polling = null; TRACE = t; EV = t.events;
+    buildPlan(); buildJumps(); renderParams();
+    $('scrub').max = EV.length; setControls(true);
+    seek(0); play();
+  }catch(err){
+    if(token === runToken){ polling = null; $('caption').textContent = 'Could not reach the simulation server. Start it with: python -m viz.server'; render(); }
+  }finally{
+    if(poll) clearInterval(poll);
+    if(token === runToken){ $('run-off').disabled = $('run-on').disabled = false; }
+  }
+}
+function resetAll(){
+  runToken++; pause(); polling = null;
+  EV = []; TRACE = null; PLAN = null; JUMPS = null; S = fresh(); pos = 0;
+  $('log').innerHTML = ''; $('layer').innerHTML = ''; $('grid').innerHTML = '';
+  $('params').innerHTML = '<tr><td>No run yet</td><td></td></tr>'; $('odds').textContent = 'Shown after a run.';
+  $('run-off').setAttribute('aria-pressed','false'); $('run-on').setAttribute('aria-pressed','false');
+  $('run-off').disabled = $('run-on').disabled = false;
+  $('scrub').max = 0; setControls(false);
+  $('caption').textContent = 'Choose a run above. The page replays a run recorded from the simulation code.';
+  render();
 }
 
-$('run').onclick=runSim;
-$('b-play').onclick=()=> timer?pause():play();
-$('b-step').onclick=()=>{pause(); stepForward(300);};
-$('b-back').onclick=()=>seek(Math.max(0,pos-1));
-$('b-reset').onclick=()=>seek(0);
-$('b-end').onclick=()=>seek(EV.length);
-$('b-next').onclick=nextLookup;
-$('scrub').oninput=e=>seek(+e.target.value);
-document.addEventListener('keydown',e=>{
-  if(e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox') return;
-  if(e.code==='Space'&&EV.length){e.preventDefault(); $('b-play').click();}
-  if(e.code==='ArrowRight'&&EV.length) $('b-step').click();
-  if(e.code==='ArrowLeft'&&EV.length) $('b-back').click();
+/* ---------- controls ---------- */
+function setRunMode(m){
+  runMode = m;
+  $('mode-demo').setAttribute('aria-pressed', String(m==='demo'));
+  $('mode-full').setAttribute('aria-pressed', String(m==='full'));
+}
+function setPlayMode(m){
+  const wasPlaying = !!timer; pause();
+  playMode = m;
+  $('pm-demo').setAttribute('aria-pressed', String(m==='demo'));
+  $('pm-detail').setAttribute('aria-pressed', String(m==='detail'));
+  $('speed-wrap').hidden = m !== 'detail';
+  if(wasPlaying) play();
+}
+function setTheme(t){
+  document.documentElement.dataset.theme = t;
+  $('theme').textContent = t === 'dark' ? 'Light theme' : 'Dark theme';
+  try{ localStorage.setItem('dns-demo-theme', t); }catch(err){}
+}
+$('run-off').onclick = () => runSim(false);
+$('run-on').onclick = () => runSim(true);
+$('reset').onclick = resetAll;
+$('mode-demo').onclick = () => setRunMode('demo');
+$('mode-full').onclick = () => setRunMode('full');
+$('pm-demo').onclick = () => setPlayMode('demo');
+$('pm-detail').onclick = () => setPlayMode('detail');
+$('b-play').onclick = () => timer ? pause() : play();
+$('b-step').onclick = () => { pause(); stepForward(400); };
+$('b-back').onclick = () => seek(Math.max(0, pos - 1));
+$('b-restart').onclick = () => seek(0);
+$('b-end').onclick = () => seek(EV.length);
+$('b-next').onclick = nextLookup;
+$('scrub').oninput = e => seek(+e.target.value);
+document.querySelectorAll('[data-jump]').forEach(b=> b.onclick = () => jump(+b.dataset.jump));
+document.querySelectorAll('#rail button').forEach(b=> b.onclick = () => jump(+b.dataset.step));
+$('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+$('toggle-details').onclick = () => {
+  const d = $('details'), open = d.hidden;
+  d.hidden = !open;
+  if(open) $('log').scrollTop = $('log').scrollHeight;
+  $('toggle-details').setAttribute('aria-expanded', String(open));
+  $('toggle-details').innerHTML = open ? 'Hide code / details &#9652;' : 'Show code / details &#9662;';
+};
+document.addEventListener('keydown', e=>{
+  if(!EV.length || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
+  if(e.code === 'Space'){ e.preventDefault(); $('b-play').click(); }
+  if(e.code === 'ArrowRight') $('b-step').click();
+  if(e.code === 'ArrowLeft') $('b-back').click();
 });
-renderState();
+
+try{ const t = localStorage.getItem('dns-demo-theme'); if(t === 'light') setTheme('light'); }catch(err){}
+fetch('/api/config').then(r=>r.json()).then(d=>{
+  DEFAULTS = d;
+  $('mode-demo').textContent = `Scaled demo (${fmt(d.scaled_txid_space)})`;
+  $('mode-full').textContent = `Full 16-bit (${fmt(d.full_txid_space)})`;
+}).catch(()=>{});
+render();
 </script>
 </body>
 </html>

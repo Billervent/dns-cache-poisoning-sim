@@ -9,6 +9,7 @@ GET /api/run      runs the simulation and returns its recorded events as JSON
                   mode=full uses the real 65536 TXID space and records only
                   the first and final lookups in detail
 GET /api/progress lookups and guesses so far for the run in progress
+GET /api/config   default TXID spaces for the scaled and full modes (page labels)
 """
 import json
 import os
@@ -41,6 +42,10 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/", "/index.html"):
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 return self._send(200, f.read(), "text/html; charset=utf-8")
+        if u.path == "/api/config":
+            body = {"scaled_txid_space": Config().txid_space,
+                    "full_txid_space": full_txid(Config()).txid_space}
+            return self._send(200, json.dumps(body).encode(), "application/json")
         if u.path == "/api/progress":
             p = dict(PROGRESS)
             p["elapsed_s"] = round(time.monotonic() - p["started"], 1) if p["started"] else 0
