@@ -10,6 +10,10 @@ GET /api/run      runs the simulation and returns its recorded events as JSON
                   the first and final lookups in detail
 GET /api/progress lookups and guesses so far for the run in progress
 GET /api/config   default TXID spaces for the scaled and full modes (page labels)
+
+Numeric parameters are clamped to sensible ranges so a public deployment cannot
+be tied up by one extreme request. Set HOST=0.0.0.0 to accept outside
+connections (e.g. on a hosting service); the default listens on this machine only.
 """
 import json
 import os
@@ -26,6 +30,10 @@ from viz.trace import run_traced              # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUN_LOCK = threading.Lock()     # one run at a time: the sim seeds global random
 PROGRESS = {"running": False, "lookups": 0, "guesses": 0, "started": None, "mode": None}
+
+
+def _clamp(q, key, default, lo, hi):
+    return max(lo, min(hi, int(q.get(key, default))))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -57,10 +65,10 @@ class Handler(BaseHTTPRequestHandler):
                 if mode not in ("demo", "full"):
                     raise ValueError(mode)
                 cfg = Config(defense_on=q.get("defense") == "1",
-                             rtt_ms=int(q.get("rtt", 20)),
-                             attacker_pps=int(q.get("pps", 10000)),
-                             txid_space=max(2, min(65536, int(q.get("txid_space", 256)))),
-                             max_attempts=int(q.get("max_attempts", 5000)))
+                             rtt_ms=_clamp(q, "rtt", 20, 1, 1000),
+                             attacker_pps=_clamp(q, "pps", 10000, 100, 100000),
+                             txid_space=_clamp(q, "txid_space", 256, 2, 65536),
+                             max_attempts=_clamp(q, "max_attempts", 5000, 1, 100000))
                 if mode == "full":
                     cfg = full_txid(cfg)
                 seed = int(q["seed"]) if q.get("seed") else None
@@ -83,6 +91,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 8000))
-    print(f"DNS poisoning visualizer on http://localhost:{port}")
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    print(f"DNS poisoning visualizer on http://{'localhost' if host == '127.0.0.1' else host}:{port}")
+    ThreadingHTTPServer((host, port), Handler).serve_forever()

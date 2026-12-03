@@ -46,6 +46,10 @@ On this branch all modules are merged and wired together. See
 needed to make the pieces run together.
 
 ## Run
+Quickest way to see the browser demo: double-click `start_demo.bat` (Windows)
+or run `sh start_demo.sh` (macOS/Linux). It starts the server and opens
+http://localhost:8000. Needs Python 3.8+; nothing to install.
+
 ```
 pip install pytest matplotlib    # matplotlib only for the chart
 pytest -q                        # 55 tests pass
